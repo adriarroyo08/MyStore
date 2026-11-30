@@ -37,7 +37,7 @@ python .claude/skills/revisar-cambios/revisar.py
 - `--base <ref>`: Compara contra una rama o commit específico (ej: `origin/master`, `HEAD~1`).
 - `--staged`: Evalúa únicamente los cambios en el índice (`staged`).
 - `--worktree`: Evalúa los cambios sin preparar y los ficheros sin seguimiento.
-- `--files ruta1,ruta2`: Evalúa una lista explícita de ficheros.
+- `--files ruta1,ruta2`: Evalúa rutas de archivos relativas a la raíz del repositorio. Admite el prefijo `./` y separadores de Windows.
 - `--docker`: Ejecuta también la compilación de la imagen Docker si el módulo de infraestructura está afectado.
 - `--timeout <segundos>`: Cambia el límite por comando. Los valores predeterminados son 180 s para `go vet`, 300 s para `go test`, 1200 s para Gradle y 600 s para Docker.
 - `--json`: Emite el resultado completo en JSON estructurado para herramientas o agentes.
@@ -52,4 +52,4 @@ El analizador revisa automáticamente:
 
 ## 4. Adjuntar resultados a la revisión
 
-El script imprime un informe en Markdown. El veredicto indica si pasaron todas las pruebas requeridas, hubo fallos, quedaron verificaciones sin ejecutar, hay advertencias pendientes o bastó la revisión estática. Git y las pruebas fallidas producen un código de salida distinto de cero. Para detectar pruebas omitidas con `--json`, consulta el veredicto `INCOMPLETE` y los resultados `SKIPPED`. El agente revisor debe pegar o adjuntar el informe en el comentario de revisión de la PR.
+El script imprime un informe en Markdown. El veredicto indica si pasaron todas las pruebas requeridas, hubo fallos, quedaron verificaciones sin ejecutar, hay advertencias pendientes o bastó la revisión estática. Con cero archivos, el informe indica que no hay cambios que revisar (`NO_CHANGES` en JSON). Con HEAD desacoplado, la comparación usa `origin/master` o `master`. Si ambas referencias faltan, se requiere `--base`. Git y las pruebas fallidas producen un código de salida distinto de cero. Para detectar pruebas omitidas con `--json`, consulta el veredicto `INCOMPLETE` y los resultados `SKIPPED`. El agente revisor debe pegar o adjuntar el informe en el comentario de revisión de la PR.

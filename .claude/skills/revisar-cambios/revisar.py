@@ -11,8 +11,9 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 def git_output(repo_root: Path, *args: str) -> str:
@@ -43,8 +44,11 @@ def get_changed_files(repo_root: Path, base: str = None, staged_only: bool = Fal
     files = {entry[3:] for entry in entries}
     if base is None:
         branch = git_output(repo_root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-        if branch not in ("master", "HEAD"):
-            for candidate in ("origin/master", "master", "HEAD~1"):
+        if branch != "master":
+            candidates = ("origin/master", "master")
+            if branch != "HEAD":
+                candidates += ("HEAD~1",)
+            for candidate in candidates:
                 check = subprocess.run(
                     ["git", "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}"],
                     cwd=repo_root, capture_output=True, encoding="utf-8", errors="replace"
@@ -54,6 +58,8 @@ def get_changed_files(repo_root: Path, base: str = None, staged_only: bool = Fal
                     break
                 if check.returncode != 1:
                     check.check_returncode()
+            if branch == "HEAD" and base is None:
+                raise ValueError("HEAD desacoplado sin origin/master ni master. Indica una base con --base.")
 
     if base is not None:
         files.update(filter(None, git_output(repo_root, *diff, "--end-of-options", f"{base}...HEAD", "--").split("\0")))
@@ -203,22 +209,26 @@ def run_command(cmd: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str
     """Ejecuta un comando midiendo el tiempo de pared exacto."""
     start = time.perf_counter()
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            shell=False
-        )
-        duration = time.perf_counter() - start
-        return proc.returncode, proc.stdout, duration
-    except subprocess.TimeoutExpired as te:
-        duration = time.perf_counter() - start
-        out = (te.stdout or b"").decode("utf-8", errors="replace")
-        return 124, f"{out}\n[ERROR: Timeout de {timeout}s alcanzado]", duration
+        # Un fichero permite recuperar la salida parcial sin esperar el cierre
+        # de una tubería heredada por los procesos hijos.
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output:
+            with subprocess.Popen(cmd, cwd=cwd, stdout=output, stderr=subprocess.STDOUT) as proc:
+                try:
+                    returncode = proc.wait(timeout=timeout)
+                    timeout_message = ""
+                except subprocess.TimeoutExpired:
+                    if sys.platform == "win32":
+                        subprocess.run(
+                            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+                        )
+                    proc.kill()
+                    proc.wait()
+                    returncode = 124
+                    timeout_message = f"\n[ERROR: Timeout de {timeout}s alcanzado]"
+            duration = time.perf_counter() - start
+            output.seek(0)
+            return returncode, output.read() + timeout_message, duration
     except Exception as e:
         duration = time.perf_counter() - start
         return 1, f"Error al ejecutar {cmd}: {e}", duration
@@ -333,7 +343,9 @@ def format_markdown_report(files: list[str], modules: dict, results: list[dict],
         if len(files) > 8:
             lines.append(f"- ... y {len(files) - 8} archivos más.")
     else:
-        lines.append("- *(Ningún archivo modificado)*")
+        lines.append("")
+        lines.append("No hay cambios que revisar.")
+        return "\n".join(lines)
     lines.append("")
 
     # Tabla de módulos
@@ -412,7 +424,7 @@ def main():
     scope.add_argument("--base", help="Rama o commit base para comparar (ej: master, origin/master, HEAD~1)")
     scope.add_argument("--staged", action="store_true", help="Revisar solo cambios en staged")
     scope.add_argument("--worktree", action="store_true", help="Revisar cambios sin preparar y ficheros sin seguimiento")
-    scope.add_argument("--files", help="Lista de ficheros separados por coma para evaluar")
+    scope.add_argument("--files", help="Lista de rutas relativas a la raíz del repositorio, separadas por coma")
     parser.add_argument("--dry-run", action="store_true", help="Identificar módulos sin ejecutar las pruebas")
     parser.add_argument("--no-tests", action="store_true", help="Omitir la ejecución de pruebas")
     parser.add_argument("--docker", action="store_true", help="Ejecutar docker build si el módulo docker está afectado")
@@ -427,13 +439,22 @@ def main():
     try:
         repo_root = get_repo_root()
         if args.files is not None:
-            files = [f.strip().replace("\\", "/") for f in args.files.split(",") if f.strip()]
+            files = []
+            for item in args.files.split(","):
+                if not item.strip():
+                    continue
+                path = PurePosixPath(item.strip().replace("\\", "/"))
+                if path.is_absolute() or PureWindowsPath(path).drive or ".." in path.parts or not path.parts:
+                    parser.error("--files requiere rutas de archivos relativas a la raíz del repositorio")
+                files.append(path.as_posix())
         else:
             files = get_changed_files(repo_root, base=args.base, staged_only=args.staged, worktree_only=args.worktree)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"Error de git al detectar cambios ({' '.join(error.cmd)}): {error.stderr.strip()}\n")
     except OSError as error:
         parser.exit(1, f"No se pudo ejecutar git al detectar cambios: {error}\n")
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
 
     modules = classify_affected_modules(files)
     findings = check_repository_rules(repo_root, files)
@@ -465,7 +486,7 @@ def main():
             "results": results,
             "findings": findings,
             "total_duration": total_duration,
-            "verdict": review_verdict(modules, results, findings),
+            "verdict": review_verdict(modules, results, findings) if files else "NO_CHANGES",
             "report_markdown": report_md
         }
         print(json.dumps(payload, indent=2, ensure_ascii=False))

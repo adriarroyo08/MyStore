@@ -142,6 +142,36 @@ class TestRevisarModulos(unittest.TestCase):
                 revisar.execute_test_suite("android", Path.cwd(), timeout=override)
                 self.assertEqual(run.call_args.kwargs["timeout"], expected)
 
+    def test_timeout_preserves_output(self):
+        rc, output, _ = revisar.run_command(
+            [sys.executable, "-u", "-c", "import time; print('started'); time.sleep(5)"],
+            Path.cwd(), timeout=1
+        )
+        self.assertEqual(rc, 124)
+        self.assertIn("started\n", output)
+        self.assertIn("Timeout de 1s", output)
+
+    @unittest.skipUnless(sys.platform == "win32", "Requiere Windows")
+    def test_gradle_timeout_terminates_batch_descendants(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            android = root / "android"
+            android.mkdir()
+            (android / "gradlew.bat").write_text(
+                f'@echo off\n"{sys.executable}" -c "import os, time; '
+                "open('child.pid', 'w').write(str(os.getpid())); time.sleep(7)\"\n",
+                encoding="utf-8"
+            )
+            result = revisar.execute_test_suite("android", root, timeout=1)
+            self.assertEqual(result["status"], "FAIL")
+            self.assertIn("Timeout de 1s", result["details"])
+            self.assertLess(result["duration"], 5)
+            pid = (android / "child.pid").read_text(encoding="ascii")
+            processes = subprocess.check_output(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
+            )
+            self.assertNotIn(f',"{pid}",'.encode("ascii"), processes)
+
     def run_cli(self, *args, cwd=None):
         cmd = [
             sys.executable,
@@ -166,6 +196,34 @@ class TestRevisarModulos(unittest.TestCase):
                 self.assertEqual(data["verdict"], "INCOMPLETE")
                 self.assertNotIn("APROBADO", data["report_markdown"])
                 self.assertNotIn("cambios exclusivos", data["report_markdown"])
+
+    def test_cli_normalizes_explicit_paths_before_review(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(["git", "init", "-q", temp], check=True)
+            for path in ("./server/api.go", r".\server\api.go"):
+                with self.subTest(path=path):
+                    result = self.run_cli("--files", path, "--dry-run", "--json", cwd=root)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data["files"], ["server/api.go"])
+                    self.assertEqual([item["module"] for item in data["results"]], ["server"])
+                    self.assertEqual(data["findings"][0]["rule"], "Tests para lógica nueva (Go)")
+
+    def test_cli_rejects_paths_outside_the_repository(self):
+        for path in ("/server/api.go", r"C:\server\api.go", "../server/api.go"):
+            with self.subTest(path=path):
+                result = self.run_cli("--files", path, "--dry-run")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+
+    def test_cli_no_changes_has_no_approval(self):
+        result = self.run_cli("--files", "", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["verdict"], "NO_CHANGES")
+        self.assertIn("No hay cambios que revisar", data["report_markdown"])
+        self.assertNotIn("✅", data["report_markdown"])
 
     def test_markdown_encoded_as_utf8(self):
         result = self.run_cli("--files", "docs/cambio.md")
@@ -198,6 +256,22 @@ class TestGitChanges(unittest.TestCase):
     def test_get_changed_files_invalid_base(self):
         with self.assertRaises(subprocess.CalledProcessError):
             revisar.get_changed_files(self.root, base="no-existe")
+
+    def test_detached_head_includes_committed_changes(self):
+        self.git("switch", "--detach")
+        path = "server/api.go"
+        (self.root / path).parent.mkdir()
+        (self.root / path).write_text("package main\n", encoding="utf-8")
+        self.git("add", path)
+        self.git("commit", "-m", "Cambio Go")
+        self.assertEqual(revisar.get_changed_files(self.root), [path])
+
+    def test_detached_head_without_master_requires_explicit_base(self):
+        self.git("switch", "--detach")
+        self.git("branch", "-D", "master")
+        with self.assertRaisesRegex(ValueError, "--base"):
+            revisar.get_changed_files(self.root)
+        self.assertEqual(revisar.get_changed_files(self.root, base="HEAD"), [])
 
     def test_untracked_files_are_classified_and_scanned(self):
         path = "server/nuevo/lógica.go"
