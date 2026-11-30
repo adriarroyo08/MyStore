@@ -15,7 +15,7 @@ En MyStore conviven dos stacks diferenciados:
 
 Hasta ahora, en el flujo manual habitual:
 1. El revisor (Claude Code o Codex) debía inspeccionar manualmente el diff y deducir qué conjunto de comandos ejecutar según `AGENTS.md`.
-2. Con frecuencia se ejecutaban todas las pruebas de forma incondicional (incurriendo en ~45–60 segundos por revisión, principalmente por el ensamblado Gradle de Android), o bien se omitían pruebas si el cambio parecía menor.
+2. El revisor decidía qué suites ejecutar. El piloto no midió ese flujo manual.
 3. No existía verificación estática automatizada de las reglas críticas de `AGENTS.md` (como la protección de `action.yml`, la ausencia de rutas personales o credenciales y la exigencia de tests para nueva lógica).
 4. El formato de informe de revisión difería significativamente entre agentes.
 
@@ -38,7 +38,7 @@ Se ha estructurado la solución con:
      - Advertencia ante modificaciones en `action.yml`.
      - Detección de patrones de secretos (tokens JWT, GitHub PAT, claves SSH) y rutas personales locales (`C:\Users\`, `/home/`).
      - Aviso ante adición o modificación de lógica Go sin tests unitarios asociados.
-   - Salida formateada en Markdown con tablas, detalles colapsables y veredicto explícito (`APROBADO`, `REVISIÓN CON OBSERVACIONES`, `RECHAZADO`).
+   - Informe Markdown y salida JSON que distinguen pruebas aprobadas, fallidas y omitidas, y revisiones estáticas.
    - Soporte para salida `--json`, modo `--dry-run`, `--no-tests` y comparación contra ramas base (`--base`).
 2. **Wrapper Bash (`.claude/skills/revisar-cambios/revisar.sh`):**
    - Interfaz CLI estándar que delega en Python sin dependencias externas.
@@ -46,29 +46,21 @@ Se ha estructurado la solución con:
    - Claude Code: `.claude/skills/revisar-cambios/SKILL.md`
    - Codex / Antigravity: `.agents/skills/revisar-cambios/SKILL.md`
 4. **Batería de pruebas unitarias automatizadas (`test_revisar.py`):**
-   - 11 casos de prueba cubriendo clasificación de módulos, reglas del repositorio, generación de Markdown y opciones CLI.
+   - Pruebas de clasificación, detección de cambios Git, reglas del repositorio, codificación de salida y veredictos.
 
 ---
 
-## 3. Resultados y Comparativa de Rendimiento
+## 3. Resultados del piloto
 
-Se evaluaron cuatro escenarios reales de cambio en MyStore:
+En la primera versión no se hicieron ejecuciones del mismo cambio con Claude Code y Codex ni se cronometró el flujo manual. Durante la revisión de la PR se hizo una ejecución con Codex en Windows y Python 3.13. No se hicieron ejecuciones con Claude Code ni con el flujo manual equivalente. Queda pendiente comparar la cobertura de las comprobaciones y el tiempo total de revisión.
 
-| Escenario | Cambios evaluados | Módulos identificados | Pruebas ejecutadas | Tiempo con Skill | Tiempo en Flujo Manual Incondicional | Ahorro de Tiempo |
-|---|---|:---:|---|---:|---:|---:|
-| **A. Solo Servidor** | `server/api.go`, `server/api_test.go` | Servidor (Go) | `go vet` + `go test` | **2,81 s** | ~48,0 s | **-94 %** |
-| **B. Solo Android** | `android/core/build.gradle.kts`, `android/mobile/build.gradle.kts` | Android (Kotlin) | `:core:testDebugUnitTest assembleDebug` | **13,59 s** | ~18,5 s | **-26 %** |
-| **C. Solo Documentación / Skills** | `README.md`, `docs/superpowers/specs/2026-10-27-mystore-design.md` | Docs / Config | *Ninguna pesada (solo estática)* | **0,05 s** | ~48,0 s | **-99,9 %** |
-| **D. Regla `action.yml`** | `action.yml` | GitHub Action | *Solo estática (alerta AGENTS.md)* | **0,05 s** | Variable | Detección inmediata |
+Codex obtuvo los dos archivos del cambio real de [la PR #17](https://github.com/adriarroyo08/MyStore/pull/17) con `git diff --name-only c3349de^ c3349de` y los pasó mediante `--files`. La revisión leyó y probó el contenido del checkout actual de la PR #27.
 
-### Comparativa Cualitativa: Claude Code vs. Codex
+| Archivos | Módulo detectado | Comprobaciones ejecutadas | Tiempo de las comprobaciones |
+|---|---|---|---:|
+| `server/api.go`, `server/api_test.go` | Servidor | `go vet ./...` y `go test ./...` pasaron. Go reutilizó resultados de pruebas de su caché. El análisis estático no emitió avisos. | 48,28 s |
 
-| Aspecto | Flujo Anterior | Flujo con Skill `revisar-cambios` |
-|---|---|---|
-| **Homogeneidad entre agentes** | Baja (cada modelo redacta formatos y ejecuta comandos distintos) | **Alta**: ambos invocan la misma herramienta y generan el mismo informe estandarizado |
-| **Consistencia de comprobaciones** | Riesgo de omitir tests o correr suites no relacionadas | **Determinista**: los módulos dictan qué comandos se ejecutan |
-| **Verificación de políticas** | Manual y propensa a olvidos | **Automatizada**: verifica `action.yml`, rutas personales y presencia de tests |
-| **Salida para PR** | Texto variable | **Informe Markdown estructurado** listo para copiar y pegar en comentarios de PR |
+El informe dio `APROBADO`. El tiempo corresponde a los comandos Go y no incluye el tiempo de revisión del agente.
 
 ---
 
@@ -76,7 +68,7 @@ Se evaluaron cuatro escenarios reales de cambio en MyStore:
 
 1. **Compatibilidad y Dependencias:**
    - No requiere instalar dependencias adicionales ni paquetes de terceros (utiliza exclusivamente la biblioteca estándar de Python 3 y herramientas nativas del entorno: git, go, gradle, bash).
-   - Compatible al 100 % con Windows (con soporte para `gradlew.bat` y separadores de ruta normalizados) y entornos Linux/macOS.
+   - La suite de regresión se verificó en Windows con Python 3.13 sin `PYTHONUTF8`. La skill contempla `gradlew.bat` en Windows y `./gradlew` en Unix.
 2. **Licencia:**
    - La propuesta de referencia ([affaan-m/ECC](https://github.com/affaan-m/ECC)) utiliza licencia MIT, plenamente compatible con la licencia MIT de MyStore.
 3. **Permisos y Seguridad de Datos:**
@@ -92,7 +84,7 @@ Se evaluaron cuatro escenarios reales de cambio en MyStore:
    ```bash
    python .claude/skills/revisar-cambios/test_revisar.py
    ```
-2. Ejecutar la revisión sobre un cambio simulado de servidor:
+2. Reproducir la selección de archivos del cambio de servidor usado en el piloto:
    ```bash
    python .claude/skills/revisar-cambios/revisar.py --files "server/api.go,server/api_test.go"
    ```
@@ -105,8 +97,4 @@ Se evaluaron cuatro escenarios reales de cambio en MyStore:
 
 ## 6. Recomendación y Esfuerzo Restante
 
-- **Recomendación: INTEGRAR DEFINITIVAMENTE EN MYSTORE.**
-  La skill aporta valor inmediato: reduce el tiempo de revisión en un 94 % para cambios exclusivos de servidor, elimina el gasto de tiempo en cambios de documentación y garantiza que tanto Claude Code como Codex sigan las mismas políticas de `AGENTS.md`.
-- **Esfuerzo restante:**
-  - En MyStore: **0 horas** (completamente implementado, probado y documentado en esta PR).
-  - En otros repositorios: Bajo (1–2 horas por repositorio para adaptar las rutas de módulos específicos).
+Mantener la skill como piloto. La ejecución con Codex confirma la selección de la suite Go para el cambio probado. Antes de recomendar su integración definitiva queda ejecutar ese mismo alcance con Claude Code y medir el flujo manual. La comparación debe registrar las comprobaciones que cubrió cada ejecución, el estado de las cachés y el tiempo total. El esfuerzo de esas ejecuciones queda por medir.
