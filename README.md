@@ -106,6 +106,8 @@ Solo hay una beta por app: una beta nueva sustituye a la anterior, y la beta des
 
 > ⚠️ Un canal beta **no es privado**: como el resto del catálogo, cualquiera que conozca la URL de la tienda puede descargar la beta. Si necesitas betas cerradas, protege la tienda entera (VPN, Cloudflare Access…).
 
+Consulta el [recorrido de prueba desde CI hasta la instalación por canal](docs/recorrido-pruebas-canales.md).
+
 ## 🧩 Funciones
 
 | | | |
@@ -221,7 +223,7 @@ Para fijar exactamente el código de `v1.0.0`, sustituye el paso de la acción p
 Las etiquetas semver (`v1.0.0`, etc.) identifican versiones inmutables. Los cambios
 incompatibles requieren una versión mayor; `v1` se mueve solo con versiones
 compatibles de la serie 1.x. El SHA fija el código aunque se mueva `v1`.
-Consulta [cómo publicar una versión de la acción](docs/publicar-accion.md).
+Consulta [cómo publicar una versión de la acción](docs/publicar-accion.md) y el [recorrido de prueba por canal](docs/recorrido-pruebas-canales.md).
 
 | Input | Obligatorio | Descripción |
 |---|:---:|---|
