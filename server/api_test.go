@@ -627,3 +627,67 @@ func TestAPKDisposition(t *testing.T) {
 		}
 	}
 }
+
+func TestNotesByVersionAndChannel(t *testing.T) {
+	for _, tc := range []struct {
+		name, v1, beta, v2 string
+	}{
+		{"con notas", "estable uno", "prueba dos", "estable dos"},
+		{"sin notas en beta", "estable uno", "", "estable dos"},
+		{"sin notas en estable", "estable uno", "prueba dos", ""},
+		{"sin notas en historial", "", "prueba dos", "estable dos"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, s := newTestServer(t, 1<<20)
+			id := mustPut(t, s, "phone-v1.apk", tc.v1, "").ID
+			if _, err := s.PutBeta(fixture(t, "phone-v2.apk"), tc.beta); err != nil {
+				t.Fatal(err)
+			}
+
+			checkVersion := func(value any, code int, notes string) {
+				t.Helper()
+				v, ok := value.(map[string]any)
+				if !ok || v["versionCode"] != float64(code) || v["notes"] != notes {
+					t.Errorf("listado: se esperaba v%d con notas %q, recibido %v", code, notes, value)
+				}
+			}
+			listed := func() map[string]any {
+				t.Helper()
+				apps := listApps(t, srv, "?type=phone")
+				if len(apps) != 1 || apps[0]["id"] != id {
+					t.Fatalf("listado inesperado: %v", apps)
+				}
+				return apps[0]
+			}
+			app := listed()
+			checkVersion(app, 1, tc.v1)
+			checkVersion(app["beta"], 2, tc.beta)
+			detail, err := s.Get(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if detail.VersionCode != 1 || detail.Notes != tc.v1 || detail.Beta == nil ||
+				detail.Beta.VersionCode != 2 || detail.Beta.Notes != tc.beta {
+				t.Errorf("detalle con beta: %+v, beta: %+v", detail, detail.Beta)
+			}
+
+			// Publicar la misma v2 como estable con sus propias notas.
+			mustPut(t, s, "phone-v2.apk", tc.v2, "")
+			app = listed()
+			checkVersion(app, 2, tc.v2)
+			history, ok := app["versions"].([]any)
+			if !ok || len(history) != 1 || app["beta"] != nil {
+				t.Fatalf("listado tras publicar v2: %v", app)
+			}
+			checkVersion(history[0], 1, tc.v1)
+			detail, err = s.Get(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if detail.VersionCode != 2 || detail.Notes != tc.v2 || detail.Beta != nil ||
+				len(detail.Versions) != 1 || detail.Versions[0].VersionCode != 1 || detail.Versions[0].Notes != tc.v1 {
+				t.Errorf("detalle tras publicar v2: %+v", detail)
+			}
+		})
+	}
+}
