@@ -50,4 +50,20 @@ class StoreClientTest {
             "versionName":"1","size":1,"description":"","notes":"","iconUrl":"/i","apkUrl":"/p"}]""")
         assertEquals(1, runBlocking { StoreClient(url).apps("phone") }.size)
     }
+
+    @Test fun clientSelectsStableOrBetaChannel() {
+        val url = serve(200, """[{"id":"a-phone","package":"a","type":"phone","label":"A","versionCode":1,
+            "versionName":"1.0","size":1,"description":"","notes":"notas estables","iconUrl":"/i","apkUrl":"/p",
+            "beta":{"versionCode":2,"versionName":"1.1","size":2,"notes":"notas beta","apkUrl":"/b"}}]""")
+
+        val stable = runBlocking { StoreClient(url).apps("phone", beta = false) }.single()
+        assertEquals(1L, stable.versionCode)
+        assertEquals("1.0", stable.versionName)
+        assertEquals("notas estables", stable.notes)
+
+        val beta = runBlocking { StoreClient(url).apps("phone", beta = true) }.single()
+        assertEquals(2L, beta.versionCode)
+        assertEquals("1.1 beta", beta.versionName)
+        assertEquals("notas beta", beta.notes)
+    }
 }

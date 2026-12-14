@@ -100,4 +100,45 @@ class ModelsTest {
         // la estable queda en el historial para poder volver a ella
         assertEquals(StoreVersion(3, "1.2", "estable", 9, "2026-10-01T10:00:00Z", "http://h/api/apps/a-phone/apk"), beta.versions.single())
     }
+
+    @Test fun betaEdgeCasesPreserveVersionNameNotesAndAppsWithoutBeta() {
+        val j = """[
+            {"id":"a-phone","package":"a","type":"phone","label":"A","versionCode":3,"versionName":"1.2","notes":"estable",
+                "apkUrl":"/api/apps/a-phone/apk",
+                "beta":{"versionCode":4,"versionName":"1.3-Beta","notes":"","apkUrl":"/api/apps/a-phone/beta/apk"}},
+            {"id":"b-phone","package":"b","type":"phone","label":"B","versionCode":5,"versionName":"2.0","notes":"solo estable",
+                "apkUrl":"/api/apps/b-phone/apk",
+                "beta":{"versionCode":6,"versionName":"2.1 BETA","notes":"con notas","apkUrl":"/api/apps/b-phone/beta/apk"}},
+            {"id":"c-phone","package":"c","type":"phone","label":"C","versionCode":2,"versionName":"1.0","notes":"sin beta",
+                "apkUrl":"/api/apps/c-phone/apk"}
+        ]"""
+        val (a, b, c) = parseApps(j, "http://h", beta = true)
+        assertEquals("1.3-Beta", a.versionName)
+        assertEquals("", a.notes)
+        assertEquals("estable", a.versions.first().notes)
+
+        assertEquals("2.1 BETA", b.versionName)
+        assertEquals("con notas", b.notes)
+
+        assertEquals(2L, c.versionCode)
+        assertEquals("1.0", c.versionName)
+        assertEquals("sin beta", c.notes)
+        assertEquals("http://h/api/apps/c-phone/apk", c.apkUrl)
+        assertEquals(emptyList<StoreVersion>(), c.versions)
+    }
+
+    @Test fun asVersionRestoresStableFromBetaFirstHistoryEntry() {
+        val j = """[{"id":"a-phone","package":"a","type":"phone","label":"A","versionCode":2,"versionName":"1.1","notes":"notas estables",
+            "size":9,"updatedAt":"2026-10-01T10:00:00Z","apkUrl":"/api/apps/a-phone/apk",
+            "versions":[{"versionCode":1,"versionName":"1.0","notes":"anterior","size":8,"updatedAt":"2026-09-01T10:00:00Z",
+                "apkUrl":"/api/apps/a-phone/versions/1/apk"}],
+            "beta":{"versionCode":3,"versionName":"1.2","notes":"notas beta","size":10,"updatedAt":"2026-11-01T10:00:00Z",
+                "apkUrl":"/api/apps/a-phone/beta/apk"}}]"""
+        val betaApp = parseApps(j, "http://h", beta = true).single()
+        val restored = betaApp.asVersion(betaApp.versions.first())
+        assertEquals(2L, restored.versionCode)
+        assertEquals("1.1", restored.versionName)
+        assertEquals("notas estables", restored.notes)
+        assertEquals("http://h/api/apps/a-phone/apk", restored.apkUrl)
+    }
 }

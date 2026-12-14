@@ -26,4 +26,16 @@ class UpdatesTest {
         assertEquals("Workstation, PokePet", updatesText(listOf("Workstation", "PokePet")))
         assertEquals("3 apps: A, B, C", updatesText(listOf("A", "B", "C")))
     }
+
+    @Test fun pendingRespectsBetaChannelWithoutDowngrading() {
+        val json = """[{"id":"a-phone","package":"p.a","type":"phone","label":"A","versionCode":1,"versionName":"1.0",
+            "apkUrl":"/p","beta":{"versionCode":2,"versionName":"2.0","apkUrl":"/b"}}]"""
+        val stableApps = parseApps(json, "http://h", beta = false)
+        val betaApps = parseApps(json, "http://h", beta = true)
+
+        assertEquals(emptyList<StoreApp>(), pendingUpdates(stableApps, mapOf("a-phone" to 1L)))
+        val updates = pendingUpdates(betaApps, mapOf("a-phone" to 1L))
+        assertEquals(listOf(2L), updates.map { it.versionCode })
+        assertEquals(emptyList<StoreApp>(), pendingUpdates(stableApps, mapOf("a-phone" to 2L)))
+    }
 }
