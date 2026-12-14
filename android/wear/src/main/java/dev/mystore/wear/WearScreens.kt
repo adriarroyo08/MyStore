@@ -227,7 +227,11 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
         }
         if (app.notes.isNotBlank()) {
             item { Text("Novedades", style = MaterialTheme.typography.title3, textAlign = TextAlign.Center) }
-            item { Text(app.notes, modifier = Modifier.fillMaxWidth(0.84f), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center) }
+            item {
+                Text("Versión ${app.versionName}", color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.caption1, textAlign = TextAlign.Center)
+            }
+            item { ReleaseNotes(app.notes) }
         }
         if (app.versions.isNotEmpty()) {
             item { Text("Versiones anteriores", style = MaterialTheme.typography.title3, textAlign = TextAlign.Center) }
@@ -237,7 +241,7 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
                     Chip(
                         onClick = { vm.installVersion(app, v, onPermission) },
                         enabled = !busy && (installed == null || installed < v.versionCode),
-                        label = { Text("v${v.versionName}") },
+                        label = { Text(if (v.isCurrentStable) "Estable · v${v.versionName}" else "v${v.versionName}") },
                         secondaryLabel = {
                             Text(
                                 when {
@@ -250,13 +254,19 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
                         colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(0.84f),
                     )
                 }
-                if (v.notes.isNotBlank()) {
-                    item { Text(v.notes, modifier = Modifier.fillMaxWidth(0.84f), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center) }
-                }
+                if (v.notes.isNotBlank()) item { ReleaseNotes(v.notes) }
             }
         }
     }
     }
+}
+
+@Composable
+private fun ReleaseNotes(notes: String) {
+    Text(
+        notes, modifier = Modifier.fillMaxWidth(0.82f).padding(bottom = 6.dp),
+        style = MaterialTheme.typography.body2, textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
