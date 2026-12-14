@@ -16,6 +16,7 @@ data class StoreApp(
 data class StoreVersion(
     val versionCode: Long, val versionName: String, val notes: String, val size: Long,
     val updatedAt: String, val apkUrl: String,
+    val isCurrentStable: Boolean = false,
 )
 
 // La app tal como era en esa versión, para pasársela al instalador
@@ -73,7 +74,10 @@ fun parseApps(json: String, baseUrl: String, beta: Boolean = false, sdk: Int = I
             versionName = b.optString("versionName").let { n -> if ("beta" in n.lowercase()) n else "$n beta" },
             notes = b.optString("notes"), size = b.optLong("size"), updatedAt = b.optString("updatedAt"),
             apkUrl = baseUrl + b.optString("apkUrl"),
-            versions = listOf(StoreVersion(app.versionCode, app.versionName, app.notes, app.size, app.updatedAt, app.apkUrl)) + app.versions,
+            versions = listOf(
+                StoreVersion(app.versionCode, app.versionName, app.notes, app.size, app.updatedAt, app.apkUrl,
+                    isCurrentStable = true),
+            ) + app.versions,
         )
     }
 }

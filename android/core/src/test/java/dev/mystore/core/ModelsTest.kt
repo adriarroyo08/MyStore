@@ -98,6 +98,16 @@ class ModelsTest {
         assertEquals(listOf(4L, "1.3 beta", "prueba", 10L, "http://h/api/apps/a-phone/beta/apk"),
             listOf(beta.versionCode, beta.versionName, beta.notes, beta.size, beta.apkUrl))
         // la estable queda en el historial para poder volver a ella
-        assertEquals(StoreVersion(3, "1.2", "estable", 9, "2026-10-01T10:00:00Z", "http://h/api/apps/a-phone/apk"), beta.versions.single())
+        assertEquals(StoreVersion(3, "1.2", "estable", 9, "2026-10-01T10:00:00Z", "http://h/api/apps/a-phone/apk", isCurrentStable = true), beta.versions.single())
+    }
+
+    @Test fun onlyStableMovedByBetaIsMarked() {
+        val json = """[{"id":"a","package":"a","type":"wear","label":"A","versionCode":2,"notes":"estable",
+            "versions":[{"versionCode":1,"notes":"anterior"}],"beta":{"versionCode":3,"notes":"beta"}}]"""
+        val app = parseApps(json, "http://h", beta = true).single()
+        assertEquals(listOf("estable" to true, "anterior" to false), app.versions.map { it.notes to it.isCurrentStable })
+        assertEquals(false, parseApps(json, "http://h").single().versions.single().isCurrentStable)
+        val withoutBeta = json.replace("\"beta\":", "\"other\":")
+        assertEquals(false, parseApps(withoutBeta, "http://h", beta = true).single().versions.single().isCurrentStable)
     }
 }

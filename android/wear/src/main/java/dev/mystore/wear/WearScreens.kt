@@ -227,31 +227,46 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
         }
         if (app.notes.isNotBlank()) {
             item { Text("Novedades", style = MaterialTheme.typography.title3, textAlign = TextAlign.Center) }
-            item { Text(app.notes, style = MaterialTheme.typography.body2, textAlign = TextAlign.Center) }
+            item {
+                Text("Versión ${app.versionName}", color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.caption1, textAlign = TextAlign.Center)
+            }
+            item { ReleaseNotes(app.notes) }
         }
         if (app.versions.isNotEmpty()) {
             item { Text("Versiones anteriores", style = MaterialTheme.typography.title3, textAlign = TextAlign.Center) }
             // Android no deja instalar una versión más vieja encima: hay que desinstalar antes
-            items(app.versions) { v ->
-                Chip(
-                    onClick = { vm.installVersion(app, v, onPermission) },
-                    enabled = !busy && (installed == null || installed < v.versionCode),
-                    label = { Text("v${v.versionName}") },
-                    secondaryLabel = {
-                        Text(
-                            when {
-                                installed == v.versionCode -> "Instalada"
-                                installed != null && installed > v.versionCode -> "Desinstala para volver"
-                                else -> String.format(Locale.getDefault(), "Instalar · %.1f MB", v.size / 1048576.0)
-                            },
-                        )
-                    },
-                    colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(),
-                )
+            app.versions.forEach { v ->
+                item {
+                    Chip(
+                        onClick = { vm.installVersion(app, v, onPermission) },
+                        enabled = !busy && (installed == null || installed < v.versionCode),
+                        label = { Text(if (v.isCurrentStable) "Estable · v${v.versionName}" else "v${v.versionName}") },
+                        secondaryLabel = {
+                            Text(
+                                when {
+                                    installed == v.versionCode -> "Instalada"
+                                    installed != null && installed > v.versionCode -> "Desinstala para volver"
+                                    else -> String.format(Locale.getDefault(), "Instalar · %.1f MB", v.size / 1048576.0)
+                                },
+                            )
+                        },
+                        colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (v.notes.isNotBlank()) item { ReleaseNotes(v.notes) }
             }
         }
     }
     }
+}
+
+@Composable
+private fun ReleaseNotes(notes: String) {
+    Text(
+        notes, modifier = Modifier.fillMaxWidth(0.82f).padding(bottom = 6.dp),
+        style = MaterialTheme.typography.body2, textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
