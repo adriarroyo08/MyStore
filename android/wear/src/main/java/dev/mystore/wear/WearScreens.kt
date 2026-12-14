@@ -251,7 +251,7 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
                                 },
                             )
                         },
-                        colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(),
+                        colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth(0.84f),
                     )
                 }
                 if (v.notes.isNotBlank()) item { ReleaseNotes(v.notes) }
