@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func uploadIPA(t *testing.T, srv *httptest.Server, path, notes string) *http.Response {
+func uploadIPAChannel(t *testing.T, srv *httptest.Server, path, notes, channel string) *http.Response {
 	t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -20,8 +20,16 @@ func uploadIPA(t *testing.T, srv *httptest.Server, path, notes string) *http.Res
 	data, _ := os.ReadFile(path)
 	fw.Write(data)
 	w.WriteField("notes", notes)
+	if channel != "" {
+		w.WriteField("channel", channel)
+	}
 	w.Close()
 	return do(t, "POST", srv.URL+"/api/apps", testToken, &buf, w.FormDataContentType())
+}
+
+func uploadIPA(t *testing.T, srv *httptest.Server, path, notes string) *http.Response {
+	t.Helper()
+	return uploadIPAChannel(t, srv, path, notes, "")
 }
 
 func getWith(t *testing.T, url string, hdr map[string]string) *http.Response {
@@ -160,5 +168,70 @@ func TestAltStoreSource(t *testing.T) {
 		vs[0].DownloadURL != "https://tienda.automatito.win/api/apps/com.example.ios-ios/apk" ||
 		vs[1].DownloadURL != "https://tienda.automatito.win/api/apps/com.example.ios-ios/versions/5/apk" {
 		t.Errorf("versions %+v", vs)
+	}
+}
+
+func TestIOSBetaExcludedFromAltStoreAndManifest(t *testing.T) {
+	srv, _ := newTestServer(t, 1<<20)
+	if res := uploadIPAChannel(t, srv, xmlIPA(t, "com.example.ios", "1.0", "5", nil), "estable uno", "stable"); res.StatusCode != 201 {
+		t.Fatalf("stable ipa: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadIPAChannel(t, srv, xmlIPA(t, "com.example.ios", "2.0", "6", nil), "beta dos", "beta"); res.StatusCode != 201 {
+		t.Fatalf("beta ipa: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+
+	apps := listApps(t, srv, "?type=ios")
+	if len(apps) != 1 {
+		t.Fatalf("apps = %v", apps)
+	}
+	beta, ok := apps[0]["beta"].(map[string]any)
+	if !ok || apps[0]["versionName"] != "1.0" || beta["versionName"] != "2.0" || beta["versionCode"] != float64(6) ||
+		beta["notes"] != "beta dos" || beta["apkUrl"] != "/api/apps/com.example.ios-ios/beta/apk" {
+		t.Fatalf("/api/apps no expone estable+beta esperado: %v", apps[0])
+	}
+
+	hdr := map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-Host": "tienda.example.org"}
+	plistRes := getWith(t, srv.URL+"/api/apps/com.example.ios-ios/manifest.plist", hdr)
+	if plistRes.StatusCode != 200 {
+		t.Fatalf("manifest.plist status %d", plistRes.StatusCode)
+	}
+	plistBody, _ := io.ReadAll(plistRes.Body)
+	if _, err := parsePlist(plistBody); err != nil {
+		t.Fatalf("plist inválido: %v", err)
+	}
+	plistStr := string(plistBody)
+	if !strings.Contains(plistStr, "<string>1.0</string>") || !strings.Contains(plistStr, "https://tienda.example.org/api/apps/com.example.ios-ios/apk") {
+		t.Errorf("manifest.plist no apunta a la estable:\n%s", plistStr)
+	}
+	if strings.Contains(plistStr, "2.0") || strings.Contains(plistStr, "/beta/apk") {
+		t.Errorf("manifest.plist filtró la beta:\n%s", plistStr)
+	}
+
+	altRes := getWith(t, srv.URL+"/api/altstore.json", hdr)
+	if altRes.StatusCode != 200 {
+		t.Fatalf("altstore.json status %d", altRes.StatusCode)
+	}
+	altBytes, _ := io.ReadAll(altRes.Body)
+	altStr := string(altBytes)
+	if strings.Contains(altStr, "2.0") || strings.Contains(altStr, "beta dos") || strings.Contains(altStr, "/beta/apk") {
+		t.Errorf("altstore.json filtró la beta:\n%s", altStr)
+	}
+	var src struct {
+		Apps []struct {
+			Versions []struct {
+				Version, BuildVersion, LocalizedDescription, DownloadURL string
+			}
+		}
+	}
+	if err := json.Unmarshal(altBytes, &src); err != nil {
+		t.Fatal(err)
+	}
+	if len(src.Apps) != 1 || len(src.Apps[0].Versions) != 1 {
+		t.Fatalf("altstore apps/versions inesperado: %+v", src.Apps)
+	}
+	v := src.Apps[0].Versions[0]
+	if v.Version != "1.0" || v.BuildVersion != "5" || v.LocalizedDescription != "estable uno" ||
+		v.DownloadURL != "https://tienda.example.org/api/apps/com.example.ios-ios/apk" {
+		t.Errorf("versión AltStore inesperada: %+v", v)
 	}
 }

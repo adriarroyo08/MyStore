@@ -257,6 +257,125 @@ func TestStableSupersedesBetaAndDeleteBeta(t *testing.T) {
 	}
 }
 
+func TestBetaReplacementAndStableInteraction(t *testing.T) {
+	t.Run("nueva beta reemplaza beta anterior sin pasarla a Versions", func(t *testing.T) {
+		s := newTestStore(t)
+		v1 := xmlIPA(t, "com.example.ios", "1.0", "1", nil)
+		v2 := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+		v2Again := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+		v2AfterV3 := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+		v3 := xmlIPA(t, "com.example.ios", "3.0", "3", nil)
+		v3Bytes, err := os.ReadFile(v3)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		a, err := s.Put(v1, "estable v1", "")
+		if err != nil {
+			t.Fatalf("Put v1: %v", err)
+		}
+		if _, err := s.PutBeta(v2, "beta v2"); err != nil {
+			t.Fatalf("PutBeta v2: %v", err)
+		}
+		if _, err := s.PutBeta(v2Again, "beta v2 repetida"); !errors.Is(err, ErrNotNewer) {
+			t.Fatalf("PutBeta v2 repetida: %v", err)
+		}
+
+		a, err = s.PutBeta(v3, "beta v3")
+		if err != nil {
+			t.Fatalf("PutBeta v3: %v", err)
+		}
+		if a.VersionCode != 1 || a.Notes != "estable v1" {
+			t.Errorf("estable alterada tras beta v3: %+v", a)
+		}
+		if a.Beta == nil || a.Beta.VersionCode != 3 || a.Beta.Notes != "beta v3" {
+			t.Errorf("beta tras v3: %+v", a.Beta)
+		}
+		if len(a.Versions) != 0 {
+			t.Errorf("v2 no debe entrar en Versions: %+v", a.Versions)
+		}
+		if _, err := s.PutBeta(v2AfterV3, "beta v2 tras v3"); !errors.Is(err, ErrNotNewer) {
+			t.Errorf("PutBeta v2 tras v3: %v", err)
+		}
+
+		persisted, err := s.Get(a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if persisted.VersionCode != 1 || persisted.Beta == nil || persisted.Beta.VersionCode != 3 || len(persisted.Versions) != 0 {
+			t.Errorf("estado persistido inesperado: %+v (beta=%+v)", persisted, persisted.Beta)
+		}
+		_, betaPath, err := s.BetaAPKPath(a.ID)
+		if err != nil {
+			t.Fatalf("BetaAPKPath: %v", err)
+		}
+		gotBytes, err := os.ReadFile(betaPath)
+		if err != nil || string(gotBytes) != string(v3Bytes) {
+			t.Errorf("beta.apk no corresponde a v3 (err=%v, len=%d vs %d)", err, len(gotBytes), len(v3Bytes))
+		}
+	})
+
+	t.Run("estable v2 conserva beta v3 y su beta.apk", func(t *testing.T) {
+		s := newTestStore(t)
+		v1 := xmlIPA(t, "com.example.ios", "1.0", "1", nil)
+		v2 := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+		v3 := xmlIPA(t, "com.example.ios", "3.0", "3", nil)
+		v3Bytes, err := os.ReadFile(v3)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := s.Put(v1, "estable v1", ""); err != nil {
+			t.Fatalf("Put v1: %v", err)
+		}
+		if _, err := s.PutBeta(v3, "beta v3"); err != nil {
+			t.Fatalf("PutBeta v3: %v", err)
+		}
+		a, err := s.Put(v2, "estable v2", "")
+		if err != nil {
+			t.Fatalf("Put v2: %v", err)
+		}
+		if a.VersionCode != 2 || a.Beta == nil || a.Beta.VersionCode != 3 || a.Beta.Notes != "beta v3" {
+			t.Fatalf("beta v3 no conservada tras estable v2: %+v (beta=%+v)", a, a.Beta)
+		}
+		_, betaPath, err := s.BetaAPKPath(a.ID)
+		if err != nil {
+			t.Fatalf("BetaAPKPath tras estable v2: %v", err)
+		}
+		gotBytes, err := os.ReadFile(betaPath)
+		if err != nil || string(gotBytes) != string(v3Bytes) {
+			t.Errorf("beta.apk v3 alterado tras estable v2: err=%v len=%d vs %d", err, len(gotBytes), len(v3Bytes))
+		}
+	})
+
+	t.Run("estable v3 elimina beta v2 y su beta.apk", func(t *testing.T) {
+		s := newTestStore(t)
+		v1 := xmlIPA(t, "com.example.ios", "1.0", "1", nil)
+		v2 := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+		v3 := xmlIPA(t, "com.example.ios", "3.0", "3", nil)
+
+		if _, err := s.Put(v1, "estable v1", ""); err != nil {
+			t.Fatalf("Put v1: %v", err)
+		}
+		if _, err := s.PutBeta(v2, "beta v2"); err != nil {
+			t.Fatalf("PutBeta v2: %v", err)
+		}
+		a, err := s.Put(v3, "estable v3", "")
+		if err != nil {
+			t.Fatalf("Put v3: %v", err)
+		}
+		if a.VersionCode != 3 || a.Beta != nil {
+			t.Fatalf("beta v2 debería haberse eliminado: %+v", a)
+		}
+		if _, _, err := s.BetaAPKPath(a.ID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("BetaAPKPath tras estable v3: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(s.apps, a.ID, "beta.apk")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("beta.apk sigue en disco tras estable v3: %v", err)
+		}
+	})
+}
+
 func sameFile(t *testing.T, path, fixtureName string) bool {
 	t.Helper()
 	a, _ := os.ReadFile(path)

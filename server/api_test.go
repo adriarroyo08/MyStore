@@ -44,16 +44,29 @@ func do(t *testing.T, method, url, token string, body io.Reader, contentType str
 	return res
 }
 
-func upload(t *testing.T, srv *httptest.Server, token, fixtureName string) *http.Response {
+func uploadWith(t *testing.T, srv *httptest.Server, token, fixtureName, channel, notes, description string) *http.Response {
 	t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
+	if channel != "" {
+		w.WriteField("channel", channel)
+	}
+	if notes != "" {
+		w.WriteField("notes", notes)
+	}
+	if description != "" {
+		w.WriteField("description", description)
+	}
 	fw, _ := w.CreateFormFile("apk", fixtureName)
 	data, _ := os.ReadFile(filepath.Join("testdata", fixtureName))
 	fw.Write(data)
-	w.WriteField("notes", "notas")
 	w.Close()
 	return do(t, "POST", srv.URL+"/api/apps", token, &buf, w.FormDataContentType())
+}
+
+func upload(t *testing.T, srv *httptest.Server, token, fixtureName string) *http.Response {
+	t.Helper()
+	return uploadWith(t, srv, token, fixtureName, "", "notas", "")
 }
 
 func listApps(t *testing.T, srv *httptest.Server, query string) []map[string]any {
@@ -534,15 +547,7 @@ func TestDevicesAndStats(t *testing.T) {
 
 func uploadBeta(t *testing.T, srv *httptest.Server, fixtureName string) *http.Response {
 	t.Helper()
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	w.WriteField("channel", "beta")
-	w.WriteField("notes", "notas beta")
-	fw, _ := w.CreateFormFile("apk", fixtureName)
-	data, _ := os.ReadFile(filepath.Join("testdata", fixtureName))
-	fw.Write(data)
-	w.Close()
-	return do(t, "POST", srv.URL+"/api/apps", testToken, &buf, w.FormDataContentType())
+	return uploadWith(t, srv, testToken, fixtureName, "beta", "notas beta", "")
 }
 
 func TestBetaAPI(t *testing.T) {
@@ -582,6 +587,69 @@ func TestBetaAPI(t *testing.T) {
 	if res := do(t, "GET", srv.URL+app+"/beta/apk", "", nil, ""); res.StatusCode != 404 {
 		t.Errorf("beta apk sin beta: %d", res.StatusCode)
 	}
+}
+
+func TestInvalidChannelAndBetaPromoteMetadata(t *testing.T) {
+	t.Run("channel no valido devuelve 400", func(t *testing.T) {
+		srv, _ := newTestServer(t, 1<<20)
+		res := uploadWith(t, srv, testToken, "phone-v1.apk", "alpha", "notas", "")
+		if res.StatusCode != http.StatusBadRequest || errorMessage(t, res) == "" {
+			t.Fatalf("channel alpha: status %d", res.StatusCode)
+		}
+		if apps := listApps(t, srv, ""); len(apps) != 0 {
+			t.Errorf("se guardó app con canal inválido: %v", apps)
+		}
+	})
+
+	t.Run("promote conserva description, category y shots y mueve estable a versions[0]", func(t *testing.T) {
+		srv, _ := newTestServer(t, 1<<20)
+		const appPath = "/api/apps/com.example.demo-phone"
+		if res := uploadWith(t, srv, testToken, "phone-v1.apk", "stable", "notas estable v1", "desc inicial"); res.StatusCode != http.StatusCreated {
+			t.Fatalf("upload v1: %d %s", res.StatusCode, errorMessage(t, res))
+		}
+		if res := do(t, "PATCH", srv.URL+appPath, testToken, strings.NewReader(`{"description":"desc editada","category":"Utilidades"}`), "application/json"); res.StatusCode != http.StatusOK {
+			t.Fatalf("patch: %d", res.StatusCode)
+		}
+		shot := pngBytes(8, 8)
+		if res := postShot(t, srv, testToken, shot); res.StatusCode != http.StatusCreated {
+			t.Fatalf("postShot: %d", res.StatusCode)
+		}
+		if res := uploadWith(t, srv, testToken, "phone-v2.apk", "beta", "notas beta v2", ""); res.StatusCode != http.StatusCreated {
+			t.Fatalf("upload beta v2: %d %s", res.StatusCode, errorMessage(t, res))
+		}
+
+		res := do(t, "POST", srv.URL+appPath+"/beta/promote", testToken, nil, "")
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("promote: %d %s", res.StatusCode, errorMessage(t, res))
+		}
+		var promoted map[string]any
+		if err := json.NewDecoder(res.Body).Decode(&promoted); err != nil {
+			t.Fatal(err)
+		}
+		if promoted["versionCode"] != float64(2) || promoted["notes"] != "notas beta v2" || promoted["beta"] != nil {
+			t.Errorf("promoted versión/beta = %v", promoted)
+		}
+		if promoted["description"] != "desc editada" || promoted["category"] != "Utilidades" {
+			t.Errorf("promoted metadata = desc:%v cat:%v", promoted["description"], promoted["category"])
+		}
+		shots, _ := promoted["screenshots"].([]any)
+		if len(shots) != 1 || shots[0] != appPath+"/screenshots/1" {
+			t.Errorf("promoted shots = %v", promoted["screenshots"])
+		}
+		vs, _ := promoted["versions"].([]any)
+		if len(vs) != 1 {
+			t.Fatalf("promoted versions = %v", promoted["versions"])
+		}
+		v0 := vs[0].(map[string]any)
+		if v0["versionCode"] != float64(1) || v0["notes"] != "notas estable v1" || v0["apkUrl"] != appPath+"/versions/1/apk" {
+			t.Errorf("versions[0] = %v", v0)
+		}
+
+		shotRes := do(t, "GET", srv.URL+appPath+"/screenshots/1", "", nil, "")
+		if got, _ := io.ReadAll(shotRes.Body); shotRes.StatusCode != http.StatusOK || !bytes.Equal(got, shot) {
+			t.Errorf("screenshot tras promote: status %d len %d", shotRes.StatusCode, len(got))
+		}
+	})
 }
 
 func TestDownloadCount(t *testing.T) {
