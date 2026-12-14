@@ -92,14 +92,30 @@ En proyectos que compilan con Gradle (como [`android/mobile/build.gradle.kts`](.
 
 **Resultado esperado en el servidor:** en `GET /api/apps`, la versión estable sigue siendo `1.0.0` (`versionCode: 1`) y aparece el bloque `beta` con `versionCode: 2`, `versionName: "1.1.0-beta.1"`, sus propias `notes` y `apkUrl` apuntando a `/api/apps/<id>/beta/apk`. En el panel web se muestran ambas versiones bajo **Novedades**.
 
-### Paso C: siguiente actualización (`versionCode` 3)
+### Paso C: siguiente actualización o promoción
 
-Para probar la siguiente actualización se pueden ensayar dos caminos con `versionCode: 3` (firmado con la misma clave):
+Antes de continuar, completa los pasos 1 y 2 de las secciones 3.1 y 3.2 en ambos dispositivos. Después elige **una** de estas alternativas para las dos APKs. Firma las nuevas compilaciones con la misma clave que antes.
 
-1. **Nueva beta (`channel: beta`, `versionName: 1.1.0-beta.2`):** repite el paso B con `-PversionCode=3 -PversionName=1.1.0-beta.2` y nuevas notas (p. ej. `"Beta 2: corrección de cierre al girar."`). Sustituye la beta anterior (`versionCode` 2) y mantiene intacta la estable (`versionCode` 1).
-2. **Promoción o nueva estable (`channel: stable`, `versionName: 1.1.0`):** sube con `channel: stable` y `-PversionCode=3 -PversionName=1.1.0` (o usa **Editar → Publicar como estable** en la web / `POST /api/apps/{id}/beta/promote` para promocionar la beta vigente). Al publicar una estable con `versionCode` igual o superior al de la beta, el servidor retira la beta vigente y mueve la estable anterior a `versions` (hasta 3 versiones previas).
+1. **Nueva beta:** repite el paso B con `channel: beta`, `-PversionCode=3 -PversionName=1.1.0-beta.2` y nuevas notas. Sustituye la beta 2 y mantiene la estable 1.
+2. **Nueva estable:** repite el paso A con `channel: stable`, `-PversionCode=3 -PversionName=1.1.0` y nuevas notas. La estable 3 supera a la beta 2 y el servidor retira la beta.
+3. **Promoción de la beta del paso B:** usa **Editar → Publicar como estable** o `POST /api/apps/{id}/beta/promote` para cada app. [`PromoteBeta`](../server/store.go) reutiliza la APK y sus notas. La estable pasa a ser `1.1.0-beta.1` (`versionCode` 2) y desaparece el bloque `beta`.
 
-> Si necesitas comprobar el comportamiento localmente sin tocar workflows de GitHub, puedes levantar un servidor temporal en Docker con datos efímeros (`MYSTORE_TOKEN=token-prueba-local`) y subir las APKs compiladas con `curl` usando exactamente los mismos campos (`apk`, `channel`, `notes`), como se describe en [`README.md`](../README.md#L149-L153).
+En las dos últimas alternativas, el servidor conserva la estable 1 en `versions` (por defecto, hasta tres versiones anteriores).
+
+### Prueba local opcional del servidor
+
+Desde la raíz del repositorio, crea un contenedor con un volumen anónimo para los datos. Este ejemplo solo escucha en el PC. Para probar con dispositivos, usa una tienda de pruebas accesible desde ambos.
+
+```bash
+docker build -t mystore-prueba ./server
+docker run -d --rm --name mystore-prueba -p 127.0.0.1:8080:8080 -e MYSTORE_TOKEN=token-prueba-local mystore-prueba
+```
+
+El [ejemplo de curl del README](../README.md#L149-L153) envía `apk` y `notes` y omite `channel`, por lo que publica en estable. Para reproducir los pasos A y B, ejecuta este ejemplo por cada APK firmada y cambia el fichero, las notas y el canal (`-F channel=beta` para el paso B).
+
+```bash
+curl -H "Authorization: Bearer token-prueba-local" -F apk=@app-release.apk -F notes="Versión inicial" -F channel=stable http://127.0.0.1:8080/api/apps
+```
 
 ---
 
@@ -122,11 +138,12 @@ Para probar la siguiente actualización se pueden ensayar dos caminos con `versi
    - **Resultado esperado:** [`parseApps`](../android/core/src/main/java/dev/mystore/core/Models.kt#L49-L79) sustituye la versión mostrada por la beta (`1.1.0-beta.1`; si `versionName` no incluyera `"beta"`, la app añade el sufijo `" beta"`), mueve la `1.0.0` a **Versiones anteriores**, actualiza **Novedades** con las notas de la beta y muestra **Actualizar** (también en el filtro **Actualizaciones** y en la tarjeta **Actualizaciones disponibles**).
    - Pulsa **Actualizar** y acepta la instalación.
    - **Resultado esperado:** se instala `versionCode` 2 encima de `1` sin perder datos; el botón vuelve a **Abrir** y en **Información → Versión** figura `1.1.0-beta.1 (2)`.
-3. **Siguiente actualización (`versionCode` 3, Paso C):**
-   - Tras publicar el Paso C, recarga la lista en el móvil (o espera la ejecución periódica de `UpdateWorker`).
+3. **Actualización o promoción (paso C):**
+   - Tras publicar el Paso C, recarga la lista en el móvil.
    - **Resultado esperado (si el Paso C fue `beta`):** solo los dispositivos con **Recibir betas** activado ven la actualización (`Nueva versión 1.1.0-beta.2` en la fila, badge en **Actualizaciones** y nuevas notas en **Novedades**). Quien mantiene **Recibir betas** desactivado sigue viendo `1.0.0` al día.
-   - **Resultado esperado (si el Paso C fue `stable`):** la ven tanto quienes estaban en estable (pasan de `1` a `3`) como quienes estaban en beta (pasan de `2` a `3`), con las notas de `1.1.0` y con `1.0.0` conservada en **Versiones anteriores**.
-   - Al pulsar **Actualizar** y confirmar, la app queda en `versionCode` 3 y el botón muestra **Abrir**.
+   - **Resultado esperado (nueva estable 3):** la ven tanto quienes estaban en estable (pasan de `1` a `3`) como quienes estaban en beta (pasan de `2` a `3`), con las notas de `1.1.0` y con `1.0.0` conservada en **Versiones anteriores**.
+   - En ambas subidas, si se ofrece **Actualizar**, pulsa y confirma. La app queda en `versionCode` 3 y el botón muestra **Abrir**.
+   - **Promoción:** quien tenga la estable 1 puede actualizar a `1.1.0-beta.1` (2) incluso con las betas desactivadas. Quien ya instaló la beta 2 ve **Abrir** sin otra actualización.
 
 ### 3.2. En el reloj Wear OS ([`WearScreens.kt`](../android/wear/src/main/java/dev/mystore/wear/WearScreens.kt))
 
@@ -137,14 +154,15 @@ Para probar la siguiente actualización se pueden ensayar dos caminos con `versi
 2. **Activación del canal beta e instalación de la beta:**
    - En el reloj, ve a **Ajustes** y activa el interruptor **Recibir betas** (`Versiones de prueba`).
    - Vuelve a la lista.
-   - **Resultado esperado:** la fila muestra `● Actualizar` en verde; la ficha presenta `v1.1.0-beta.1`, las notas beta en **Novedades** y `v1.0.0` en **Versiones anteriores** con el subtítulo `Desinstala para volver`.
+   - **Resultado esperado:** la fila muestra `● Actualizar` en verde; la ficha presenta `v1.1.0-beta.1`, las notas beta en **Novedades** y `v1.0.0` en **Versiones anteriores** con el subtítulo `Instalada`.
    - Pulsa **Actualizar** y confirma.
-   - **Resultado esperado:** se instala `versionCode` 2 y el botón vuelve a **Abrir**.
-3. **Siguiente actualización (`versionCode` 3, Paso C):**
-   - Vuelve a abrir MyStore en el reloj tras publicar el Paso C (o desliza desde **Ajustes** / reabre la app para refrescar la lista).
-   - **Resultado esperado:** si el Paso C fue `beta`, aparece `● Actualizar` solo si **Recibir betas** está activo; si fue `stable`, aparece para ambos canales. Al entrar en la ficha, **Novedades** refleja el texto del Paso C, y tras pulsar **Actualizar** la app queda en `versionCode` 3 con el botón **Abrir**.
+   - **Resultado esperado:** se instala `versionCode` 2 y el botón vuelve a **Abrir**. Ahora la entrada de `v1.0.0` indica `Desinstala para volver`.
+3. **Actualización o promoción (paso C):**
+   - Tras el paso C, deja MyStore en segundo plano y vuelve a abrirla para recargar la lista (`onResume`). Cambiar **Recibir betas** también recarga la lista. Deslizar desde **Ajustes** solo vuelve a la lista.
+   - **Resultado esperado:** si el Paso C fue `beta`, aparece `● Actualizar` solo si **Recibir betas** está activo; si subiste la estable 3, aparece para ambos canales. Al entrar en la ficha, **Novedades** refleja el texto del Paso C, y tras pulsar **Actualizar** la app queda en `versionCode` 3 con el botón **Abrir**.
+   - **Promoción:** con la versión 1 instalada aparece `● Actualizar` en ambos canales para instalar la 2. Con la beta 2 ya instalada, la ficha muestra **Abrir**.
 
-> **Nota sobre volver a la versión estable:** Android no permite instalar un `versionCode` inferior encima de uno superior (`Desinstala la app para volver a esta versión` en móvil / `Desinstala para volver` en reloj). Para regresar a `1.0.0` tras probar una beta `2`, desinstala la app primero, desactiva **Recibir betas** en **Ajustes** e instala de nuevo la versión estable.
+> **Nota sobre volver a la versión estable:** Android no permite instalar un `versionCode` inferior encima de uno superior (`Desinstala la app para volver a esta versión` en móvil / `Desinstala para volver` en reloj). Si la estable sigue siendo `1.0.0`, para regresar a ella tras probar la beta 2, desinstala la app primero, desactiva **Recibir betas** en **Ajustes** e instala de nuevo la versión estable.
 
 ---
 
@@ -172,10 +190,9 @@ Ejecuta estos pasos para no dejar APKs de prueba, caché ni configuración tempo
      curl -X DELETE -H "Authorization: Bearer $MYSTORE_TOKEN" \
        https://tienda.ejemplo.test/api/apps/<id>
      ```
-   - Si levantaste un contenedor Docker local efímero para la prueba, páralo y elimina sus datos temporales:
+   - Si creaste el contenedor de la sección 2, páralo. Docker lo elimina junto con su volumen anónimo gracias a `--rm`.
      ```bash
-     docker rm -f mystore-prueba
-     rm -rf ./tmp-mystore-data
+     docker stop mystore-prueba
      ```
 
 ---
