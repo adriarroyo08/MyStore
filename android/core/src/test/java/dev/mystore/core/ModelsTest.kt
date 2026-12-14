@@ -87,6 +87,20 @@ class ModelsTest {
         assertEquals(3, parseApps(j, "").size)
     }
 
+    @Test fun notesFollowEachVersionAcrossChannelChanges() {
+        val longNotes = "Inicio " + "detalle ".repeat(80) + "fin"
+        val json = """[{"id":"a","package":"test.a","type":"phone","label":"A",
+            "versionCode":2,"notes":"estable",
+            "versions":[{"versionCode":1,"notes":"$longNotes"}],
+            "beta":{"versionCode":3}}]"""
+        fun notes(beta: Boolean) = parseApps(json, "http://h", beta).single().let { app ->
+            listOf(app.notes) + app.versions.map { it.notes }
+        }
+        assertEquals(listOf("estable", longNotes), notes(false))
+        assertEquals(listOf("", "estable", longNotes), notes(true))
+        assertEquals(listOf("estable", longNotes), notes(false))
+    }
+
     @Test fun betaReplacesStableOnlyWhenWanted() {
         val j = """[{"id":"a-phone","package":"a","type":"phone","label":"A","versionCode":3,"versionName":"1.2","notes":"estable",
             "size":9,"updatedAt":"2026-10-01T10:00:00Z","apkUrl":"/api/apps/a-phone/apk",
