@@ -298,7 +298,7 @@ private fun OldVersions(vm: StoreViewModel, app: StoreApp, onPermission: () -> U
                             listOfNotNull(fullDate(v.updatedAt), mb(v.size)).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                         )
-                        if (v.notes.isNotBlank()) Text(v.notes, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (v.notes.isNotBlank()) Text(v.notes, style = MaterialTheme.typography.bodyMedium)
                         // Android no deja instalar una versión más vieja encima de la nueva
                         if (installed != null && installed > v.versionCode) Text(
                             "Desinstala la app para volver a esta versión",
