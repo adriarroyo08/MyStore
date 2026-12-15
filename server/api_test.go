@@ -440,6 +440,51 @@ func TestVersionHistoryIsCapped(t *testing.T) {
 	}
 }
 
+func TestZeroHistoryKeepsCurrentBeta(t *testing.T) {
+	defer func(n int) { maxVersions = n }(maxVersions)
+	maxVersions = 0
+
+	const id = "com.example.demo-phone"
+	srv, s := newTestServer(t, 1<<20)
+	if res := upload(t, srv, testToken, "phone-v1.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("estable: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadBeta(t, srv, "phone-v2.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("beta: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	srv.Close()
+
+	reloaded, err := NewStore(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := reloaded.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.VersionCode != 1 || len(a.Versions) != 0 {
+		t.Errorf("estable = %d, historial = %v", a.VersionCode, a.Versions)
+	}
+	if a.Beta == nil || a.Beta.VersionCode != 2 || a.Beta.Notes != "notas beta" {
+		t.Fatalf("beta tras recargar = %+v", a.Beta)
+	}
+
+	restarted := httptest.NewServer(NewHandler(reloaded, testToken, 1<<20))
+	defer restarted.Close()
+	res := do(t, "GET", restarted.URL+"/api/apps/"+id+"/beta/apk", "", nil, "")
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/phone-v2.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || !bytes.Equal(got, want) {
+		t.Errorf("descarga beta v2: %d, %d bytes", res.StatusCode, len(got))
+	}
+}
+
 func TestCategory(t *testing.T) {
 	srv, _ := newTestServer(t, 1<<20)
 	upload(t, srv, testToken, "phone-v1.apk")
