@@ -293,7 +293,8 @@ private fun OldVersions(vm: StoreViewModel, app: StoreApp, onPermission: () -> U
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = cs.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Versión ${v.versionName}", style = MaterialTheme.typography.titleSmall)
+                        val title = if (v.isCurrentStable) "Estable · Versión ${v.versionName}" else "Versión ${v.versionName}"
+                        Text(title, style = MaterialTheme.typography.titleSmall)
                         Text(
                             listOfNotNull(fullDate(v.updatedAt), mb(v.size)).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
