@@ -138,3 +138,20 @@ func TestAdminPageMobileContracts(t *testing.T) {
 		t.Error("hay fechas sin locale fijo")
 	}
 }
+
+func TestAdminPageBetaContracts(t *testing.T) {
+	page := string(adminPage)
+	for name, want := range map[string]string{
+		"mensaje de subida beta":     "${body.beta.versionName} (beta)",
+		"etiqueta de notas estables": "Estable ${a.versionName}:",
+		"etiqueta de notas beta":     "Beta ${a.beta.versionName}:",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("falta %s (%q) en web/index.html", name, want)
+		}
+	}
+	_, editor, _ := strings.Cut(page, "const betaBox =")
+	if !strings.Contains(editor, "textContent: a.beta.notes") {
+		t.Error("faltan las notas de la beta en el editor")
+	}
+}
