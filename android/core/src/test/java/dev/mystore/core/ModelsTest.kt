@@ -116,13 +116,16 @@ class ModelsTest {
     }
 
     @Test fun onlyStableMovedByBetaIsMarked() {
-        val json = """[{"id":"a","package":"a","type":"wear","label":"A","versionCode":2,"notes":"estable",
-            "versions":[{"versionCode":1,"notes":"anterior"}],"beta":{"versionCode":3,"notes":"beta"}}]"""
-        val app = parseApps(json, "http://h", beta = true).single()
+        val json = """[
+            {"id":"a","package":"a","type":"phone","label":"A","versionCode":2,"notes":"estable",
+                "versions":[{"versionCode":1,"notes":"anterior"}],"beta":{"versionCode":3,"notes":"beta"}},
+            {"id":"b","package":"b","type":"phone","label":"B","versionCode":2,
+                "versions":[{"versionCode":1}]}
+        ]"""
+        val (app, withoutBeta) = parseApps(json, "http://h", beta = true)
         assertEquals(listOf("estable" to true, "anterior" to false), app.versions.map { it.notes to it.isCurrentStable })
-        assertEquals(false, parseApps(json, "http://h").single().versions.single().isCurrentStable)
-        val withoutBeta = json.replace("\"beta\":", "\"other\":")
-        assertEquals(false, parseApps(withoutBeta, "http://h", beta = true).single().versions.single().isCurrentStable)
+        assertEquals(false, withoutBeta.versions.single().isCurrentStable)
+        assertEquals(false, parseApps(json, "http://h").first().versions.single().isCurrentStable)
     }
 
     @Test fun betaEdgeCasesPreserveVersionNameNotesAndAppsWithoutBeta() {
