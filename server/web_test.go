@@ -154,4 +154,15 @@ func TestAdminPageBetaContracts(t *testing.T) {
 	if !strings.Contains(editor, "textContent: a.beta.notes") {
 		t.Error("faltan las notas de la beta en el editor")
 	}
+	_, versions, _ := strings.Cut(page, "const versBox =")
+	versions, _, _ = strings.Cut(versions, "const betaAct =")
+	for name, want := range map[string]string{
+		"notas de versiones anteriores":     "textContent: v.notes",
+		"sin párrafos vacíos":               "v.notes && v.notes.trim()",
+		"borrado de versión con sus notas": "item.remove()",
+	} {
+		if !strings.Contains(versions, want) {
+			t.Errorf("falta %s (%q) en el editor de versiones anteriores", name, want)
+		}
+	}
 }

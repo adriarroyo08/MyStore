@@ -251,9 +251,10 @@ function appRow(a) {
         el("button", { className: "secondary", textContent: "Borrar", onclick: async () => {
           if (!confirm(`¿Borrar la versión ${v.versionName}?`)) return;
           const res = await fetch(`/api/apps/${a.id}/versions/${v.versionCode}`, { method: "DELETE", headers: auth() });
-          if (res.ok) line.remove(); else { status.className = "msg err"; status.textContent = await apiError(res); }
+          if (res.ok) item.remove(); else { status.className = "msg err"; status.textContent = await apiError(res); }
         } }));
-      return line;
+      const item = el("div", {}, line, ...(v.notes && v.notes.trim() ? [el("p", { className: "notes", textContent: v.notes })] : []));
+      return item;
     }));
     const betaAct = (label, method, path, ask) => el("button", { className: "secondary", textContent: label, onclick: async () => {
       if (!confirm(ask)) return;
