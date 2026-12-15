@@ -47,4 +47,21 @@ jobs:
           token: ci
           apk: server/testdata/phone-v*1.apk
           notes: "@no-es-un-fichero"
-      - run: curl -sf localhost:8080/api/apps | grep -q '"notes":"@no-es-un-fichero"'
+      - uses: ./
+        with:
+          store-url: http://localhost:8080
+          token: ci
+          apk: server/testdata/phone-v2.apk
+          channel: beta
+          notes: "Notas beta"
+      - name: Comprobar la coexistencia de estable y beta
+        run: |
+          curl -fsS localhost:8080/api/apps | jq -e '
+            any(.[]; .id == "com.example.demo-phone" and
+              .versionCode == 1 and .notes == "@no-es-un-fichero" and
+              .beta.versionCode == 2 and .beta.notes == "Notas beta")
+          '
+      - name: Comprobar la descarga de la beta
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' localhost:8080/api/apps/com.example.demo-phone/beta/apk)
+          test "$status" = 200
