@@ -440,6 +440,80 @@ func TestVersionHistoryIsCapped(t *testing.T) {
 	}
 }
 
+func TestZeroHistoryKeepsCurrentBeta(t *testing.T) {
+	defer func(n int) { maxVersions = n }(maxVersions)
+	maxVersions = 0
+
+	assertReloadedBeta := func(t *testing.T, root, id string, wantStable, wantBeta int64, wantNotes string, wantBytes []byte) {
+		t.Helper()
+		reloaded, err := NewStore(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := reloaded.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.VersionCode != wantStable || len(a.Versions) != 0 {
+			t.Errorf("estable = %d, historial = %v", a.VersionCode, a.Versions)
+		}
+		if a.Beta == nil || a.Beta.VersionCode != wantBeta || a.Beta.Notes != wantNotes {
+			t.Fatalf("beta tras recargar = %+v", a.Beta)
+		}
+
+		restarted := httptest.NewServer(NewHandler(reloaded, testToken, 1<<20))
+		defer restarted.Close()
+		res := do(t, "GET", restarted.URL+"/api/apps/"+id+"/beta/apk", "", nil, "")
+		got, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK || !bytes.Equal(got, wantBytes) {
+			t.Errorf("descarga beta v%d: %d, %d bytes", wantBeta, res.StatusCode, len(got))
+		}
+	}
+
+	const phoneID = "com.example.demo-phone"
+	srv, s := newTestServer(t, 1<<20)
+	if res := upload(t, srv, testToken, "phone-v1.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("estable: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadBeta(t, srv, "phone-v2.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("beta: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	srv.Close()
+	wantPhone, err := os.ReadFile("testdata/phone-v2.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertReloadedBeta(t, s.root, phoneID, 1, 2, "notas beta", wantPhone)
+
+	// Subir una nueva estable (v2) con beta v3 activa ejercita de verdad maxVersions=0 al recortar v1.
+	const iosID = "com.example.ios-ios"
+	srv2, s2 := newTestServer(t, 1<<20)
+	v1 := xmlIPA(t, "com.example.ios", "1.0", "1", nil)
+	v2 := xmlIPA(t, "com.example.ios", "2.0", "2", nil)
+	v3 := xmlIPA(t, "com.example.ios", "3.0", "3", nil)
+	wantIOS, err := os.ReadFile(v3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := uploadIPAChannel(t, srv2, v1, "estable v1", "stable"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("estable v1: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadIPAChannel(t, srv2, v3, "notas beta", "beta"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("beta v3: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadIPAChannel(t, srv2, v2, "estable v2", "stable"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("estable v2: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	srv2.Close()
+	if _, err := os.Stat(filepath.Join(s2.apps, iosID, "versions", "1.apk")); !os.IsNotExist(err) {
+		t.Errorf("versión histórica conservada pese a maxVersions=0: %v", err)
+	}
+	assertReloadedBeta(t, s2.root, iosID, 2, 3, "notas beta", wantIOS)
+}
+
 func TestCategory(t *testing.T) {
 	srv, _ := newTestServer(t, 1<<20)
 	upload(t, srv, testToken, "phone-v1.apk")
