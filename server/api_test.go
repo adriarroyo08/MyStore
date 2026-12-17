@@ -663,6 +663,58 @@ func TestBetaAPI(t *testing.T) {
 	}
 }
 
+func TestDeleteActiveBeta(t *testing.T) {
+	srv, _ := newTestServer(t, 1<<20)
+	app := srv.URL + "/api/apps/com.example.demo-phone"
+	if res := upload(t, srv, testToken, "phone-v1.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("estable: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	if res := uploadBeta(t, srv, "phone-v2.apk"); res.StatusCode != http.StatusCreated {
+		t.Fatalf("beta: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+
+	res := do(t, "DELETE", app+"/beta", testToken, nil, "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("retirar beta: %d %s", res.StatusCode, errorMessage(t, res))
+	}
+	var a appJSON
+	if err := json.NewDecoder(res.Body).Decode(&a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Beta != nil || a.VersionCode != 1 || a.Notes != "notas" {
+		t.Errorf("tras retirar beta: %+v", a)
+	}
+	if res := do(t, "GET", app+"/beta/apk", "", nil, ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("descarga beta retirada: %d", res.StatusCode)
+	}
+	res = do(t, "GET", app+"/apk", "", nil, "")
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/phone-v1.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || !bytes.Equal(got, want) {
+		t.Errorf("descarga estable: %d, %d bytes", res.StatusCode, len(got))
+	}
+	apps := listApps(t, srv, "")
+	if len(apps) != 1 || apps[0]["notes"] != "notas" || apps[0]["beta"] != nil {
+		t.Errorf("catálogo tras retirar beta: %v", apps)
+	}
+}
+
+func TestUploadBetaWithoutStable(t *testing.T) {
+	srv, _ := newTestServer(t, 1<<20)
+	if res := uploadBeta(t, srv, "phone-v2.apk"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("beta sin estable: %d", res.StatusCode)
+	}
+	if apps := listApps(t, srv, ""); len(apps) != 0 {
+		t.Errorf("catálogo tras rechazar beta: %v", apps)
+	}
+}
+
 func TestInvalidChannelAndBetaPromoteMetadata(t *testing.T) {
 	t.Run("channel no valido devuelve 400", func(t *testing.T) {
 		srv, _ := newTestServer(t, 1<<20)
