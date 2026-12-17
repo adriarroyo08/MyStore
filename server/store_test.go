@@ -222,7 +222,7 @@ func TestBetaChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.VersionCode != 1 || a.Beta == nil || a.Beta.VersionCode != 2 || a.Beta.Notes != "probando" {
+	if a.VersionCode != 1 || a.Beta == nil || a.Beta.VersionCode != 2 || a.Beta.MinSDK != 30 || a.Beta.Notes != "probando" {
 		t.Fatalf("app = %+v beta = %+v", a, a.Beta)
 	}
 	if _, path, err := s.BetaAPKPath(a.ID); err != nil || !sameFile(t, path, "phone-v2.apk") {

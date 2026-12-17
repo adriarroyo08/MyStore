@@ -36,8 +36,9 @@ const maxDevices = 100
 // Versiones anteriores que se guardan por app (las APKs pueden pesar más de 1 GB).
 var maxVersions = 3
 
-// Version es una versión anterior de una app; su APK está en versions/<versionCode>.apk.
+// Version describe una versión anterior o la beta de una app.
 type Version struct {
+	MinSDK      int       `json:"minSdk,omitempty"`
 	VersionCode int64     `json:"versionCode"`
 	VersionName string    `json:"versionName"`
 	Notes       string    `json:"notes"`
@@ -278,7 +279,7 @@ func (s *Store) Put(tmpAPK, notes, description string) (App, error) {
 		}
 		a.Shots = old.Shots
 		a.Category = old.Category
-		prev := Version{old.VersionCode, old.VersionName, old.Notes, old.Size, old.UpdatedAt}
+		prev := Version{VersionCode: old.VersionCode, VersionName: old.VersionName, Notes: old.Notes, Size: old.Size, UpdatedAt: old.UpdatedAt}
 		a.Versions = append([]Version{prev}, old.Versions...)
 		a.Versions = a.Versions[:min(len(a.Versions), maxVersions)]
 		if old.Beta != nil && old.Beta.VersionCode > meta.VersionCode { // la beta sigue por delante
@@ -357,6 +358,10 @@ func (s *Store) PutBeta(tmpAPK, notes string) (App, error) {
 	if err != nil {
 		return App{}, err
 	}
+	return s.putBeta(tmpAPK, notes, meta)
+}
+
+func (s *Store) putBeta(tmpAPK, notes string, meta Meta) (App, error) {
 	id := meta.Package + "-" + meta.Type
 	dest, err := s.dir(id)
 	if err != nil {
@@ -381,7 +386,10 @@ func (s *Store) PutBeta(tmpAPK, notes string) (App, error) {
 	if err := moveFile(tmpAPK, filepath.Join(dest, "beta.apk")); err != nil {
 		return App{}, err
 	}
-	a.Beta = &Version{meta.VersionCode, meta.VersionName, notes, meta.Size, time.Now().UTC()}
+	a.Beta = &Version{
+		VersionCode: meta.VersionCode, VersionName: meta.VersionName, MinSDK: meta.MinSDK,
+		Notes: notes, Size: meta.Size, UpdatedAt: time.Now().UTC(),
+	}
 	return a, writeMeta(dest, a)
 }
 

@@ -833,3 +833,70 @@ func TestNotesByVersionAndChannel(t *testing.T) {
 		})
 	}
 }
+
+func TestBetaMinSDK(t *testing.T) {
+	s := newTestStore(t)
+	stable := mustPut(t, s, "phone-v1.apk", "estable", "")
+	stable.MinSDK = 26
+	dir, err := s.dir(stable.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeMeta(dir, stable); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(s *Store, code int64, sdk int, notes string) {
+		t.Helper()
+		a, err := s.Get(stable.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.VersionCode != 1 || a.MinSDK != 26 || a.Notes != "estable" || a.Beta == nil || a.Beta.VersionCode != code || a.Beta.MinSDK != sdk || a.Beta.Notes != notes {
+			t.Fatalf("app = %+v, beta = %+v", a, a.Beta)
+		}
+		srv := httptest.NewServer(NewHandler(s, testToken, 1<<20))
+		defer srv.Close()
+		apps := listApps(t, srv, "")
+		if len(apps) != 1 {
+			t.Fatalf("catálogo = %v", apps)
+		}
+		app := apps[0]
+		beta, ok := app["beta"].(map[string]any)
+		if !ok || app["versionCode"] != float64(1) || app["minSdk"] != float64(26) || app["notes"] != "estable" || beta["versionCode"] != float64(code) || beta["notes"] != notes {
+			t.Fatalf("catálogo = %v", app)
+		}
+		value, present := beta["minSdk"]
+		if (sdk == 0 && present) || (sdk != 0 && value != float64(sdk)) {
+			t.Fatalf("minSdk esperado %d (0 indica ausencia), beta = %v", sdk, beta)
+		}
+	}
+
+	// Las APK de prueba comparten minSdk. Simulamos los metadatos tras el análisis.
+	for _, tc := range []struct {
+		code  int64
+		sdk   int
+		notes string
+	}{
+		{2, 31, "beta v2"}, {3, 33, "beta v3"},
+	} {
+		meta := stable.Meta
+		meta.VersionCode, meta.MinSDK = tc.code, tc.sdk
+		if _, err := s.putBeta(fixture(t, "phone-v2.apk"), tc.notes, meta); err != nil {
+			t.Fatal(err)
+		}
+		check(s, tc.code, tc.sdk, tc.notes)
+		s, err = NewStore(s.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(s, tc.code, tc.sdk, tc.notes)
+	}
+
+	// Los metadatos anteriores no incluían minSdk en la beta.
+	stable.Beta = &Version{VersionCode: 2, Notes: "antigua"}
+	if err := writeMeta(dir, stable); err != nil {
+		t.Fatal(err)
+	}
+	check(s, 2, 0, "antigua")
+}
