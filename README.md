@@ -296,7 +296,7 @@ Las escrituras son atómicas (fichero temporal + renombrado), así que una subid
 | Regla | Por qué |
 |---|---|
 | ⌚ Una APK es **de reloj** si declara `<uses-feature android:name="android.hardware.type.watch">` | Así se separan solas las versiones de móvil y de reloj de una misma app |
-| ⬆️ El `versionCode` debe ser **mayor** que el guardado (si no: `409`) | Solo se guarda la última versión y Android no hace downgrades |
+| ⬆️ El `versionCode` debe ser **mayor** que el guardado (si no: `409`) | Android exige desinstalar la app antes de instalar una versión con un `versionCode` inferior |
 | 🔏 La **firma** debe coincidir con la guardada (si no: `409`) | Los dispositivos no podrían actualizar, p. ej., una build debug encima de una release. Para cambiar de firma, borra la app y súbela de nuevo |
 
 ### Proyecto Android
@@ -407,7 +407,7 @@ En Android 13+ la app pide permiso de notificaciones al abrirla; sin él, no avi
 
 ## 🗺️ Limitaciones y roadmap
 
-- Solo se guarda **la última versión** de cada app: no hay historial ni vuelta atrás.
+- Además de la estable actual y la beta vigente, el servidor conserva por defecto **hasta 3 versiones estables anteriores** por app (`maxVersions` en [server/store.go](server/store.go)). En Android, si ya tienes instalada una versión con un `versionCode` superior, debes desinstalarla antes de volver a una anterior.
 - Un **único token** de administrador; no hay usuarios ni permisos.
 - La lista y las descargas son **públicas** para quien conozca la URL.
 - Sin soporte para **App Bundles** (`.aab`) ni APKs divididas: hace falta una APK universal.
