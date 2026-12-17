@@ -45,9 +45,10 @@ open class StoreViewModel(app: Application, private val type: String, private va
     private var client: StoreClient? = null
 
     var screen by mutableStateOf<Screen>(Screen.Setup)
-    var apps by mutableStateOf<List<StoreApp>>(emptyList())
-    var loading by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
+    private var loader = CatalogLoader { beta -> client?.apps(type, beta) ?: emptyList() }
+    val apps get() = loader.apps
+    val loading get() = loader.loading
+    val error get() = loader.error
     var query by mutableStateOf("")
     var installed by mutableStateOf<Map<String, Long?>>(emptyMap())
         private set
@@ -85,20 +86,13 @@ open class StoreViewModel(app: Application, private val type: String, private va
     }
 
     fun load() {
-        val c = client ?: return
+        if (client == null) return
         viewModelScope.launch {
-            loading = true
-            try {
-                apps = c.apps(type, beta)
+            loader.load(beta) {
                 clearShots()
-                error = null
                 refreshInstalled()
                 retryIcons()
                 withContext(Dispatchers.IO) { installer.pruneCache(apps) }
-            } catch (e: StoreException) {
-                error = e.message
-            } finally {
-                loading = false
             }
         }
     }
@@ -108,13 +102,13 @@ open class StoreViewModel(app: Application, private val type: String, private va
         val url = normalizeStoreUrl(input) ?: return "Escribe una URL válida (http:// o https://)"
         val c = StoreClient(url, device)
         return try {
-            apps = c.apps(type, beta)
+            val fetched = c.apps(type, beta)
             settings.storeUrl = url
             client = c
             icons.clear()
             iconFailed.clear()
             clearShots()
-            error = null
+            loader.reset(fetched)
             refreshInstalled()
             screen = Screen.List
             null
