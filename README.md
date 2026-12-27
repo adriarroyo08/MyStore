@@ -106,7 +106,7 @@ Solo hay una beta por app: una beta nueva sustituye a la anterior, y la beta des
 
 > ⚠️ Un canal beta **no es privado**: como el resto del catálogo, cualquiera que conozca la URL de la tienda puede descargar la beta. Si necesitas betas cerradas, protege la tienda entera (VPN, Cloudflare Access…).
 
-Consulta el [recorrido de prueba desde CI hasta la instalación por canal](docs/recorrido-pruebas-canales.md).
+Consulta el [recorrido de prueba desde CI hasta la instalación por canal](docs/recorrido-pruebas-canales.md) o la [guía de instalación y actualización para probadores](docs/guia-probadores.md).
 
 ## 🧩 Funciones
 
@@ -162,7 +162,7 @@ curl -H "Authorization: Bearer $MYSTORE_TOKEN" \
 3. Permite «instalar apps desconocidas» cuando Android lo pida.
 4. Al abrirla por primera vez, escribe la URL de tu tienda (si no pones `http://`, se usa `https://`).
 
-A partir de ahí, MyStore se actualiza desde tu propia tienda como cualquier otra app.
+A partir de ahí, MyStore se actualiza desde tu propia tienda como cualquier otra app. Si solo vas a probar apps sin compilar el código, sigue la [guía para probadores](docs/guia-probadores.md).
 
 </details>
 
