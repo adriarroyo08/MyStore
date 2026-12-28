@@ -201,7 +201,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: ./gradlew assembleRelease   # firma la APK con tu clave de release
-      - uses: adriarroyo08/mystore@v1
+      - uses: adriarroyo08/mystore@v1.1.0
         with:
           store-url: ${{ secrets.MYSTORE_URL }}
           token: ${{ secrets.MYSTORE_TOKEN }}
@@ -209,10 +209,10 @@ jobs:
           notes: ${{ github.event.release.body }}
 ```
 
-Para fijar exactamente el código de `v1.0.0`, sustituye el paso de la acción por:
+La versión `v1.1.0` admite el input opcional `channel`: `beta` publica una beta y, si se omite, la acción publica en estable. Para fijar esa versión, sustituye el paso por:
 
 ```yaml
-      - uses: adriarroyo08/mystore@f617a436d755ba46e268023adfc83a8523e4d296 # v1.0.0
+      - uses: adriarroyo08/mystore@v1.1.0
         with:
           store-url: ${{ secrets.MYSTORE_URL }}
           token: ${{ secrets.MYSTORE_TOKEN }}
