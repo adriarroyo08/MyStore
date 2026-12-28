@@ -87,6 +87,53 @@ class ModelsTest {
         assertEquals(3, parseApps(j, "").size)
     }
 
+    // Una app con estable v1 y beta v2; betaMin = null imita a un servidor antiguo, que no envía beta.minSdk
+    private fun channels(stableMin: Int, betaMin: Int?, sdk: Int, beta: Boolean = true): StoreApp? {
+        val min = betaMin?.let { ""","minSdk":$it""" }.orEmpty()
+        val j = """[{"id":"a-phone","package":"a","type":"phone","label":"A","versionCode":1,"minSdk":$stableMin,
+            "apkUrl":"/apk","versions":[{"versionCode":0}],
+            "beta":{"versionCode":2,"notes":"notas beta","apkUrl":"/beta/apk"$min}}]"""
+        return parseApps(j, "http://h", beta, sdk).singleOrNull()
+    }
+
+    // versionCode ofrecido y los del historial
+    private fun StoreApp?.offer() = this?.let { it.versionCode to it.versions.map { v -> v.versionCode } }
+
+    @Test fun bothChannelsCompatibleOfferBetaWithStableInHistory() {
+        assertEquals(2L to listOf(1L, 0L), channels(26, 31, sdk = 31).offer())
+    }
+
+    @Test fun incompatibleBetaLeavesTheStableAsIfThereWereNone() {
+        val app = channels(26, 31, sdk = 30)!!
+        assertEquals(1L to listOf(0L), app.offer())
+        assertEquals("http://h/apk", app.apkUrl)
+        assertEquals(channels(26, 31, sdk = 30, beta = false), app)
+    }
+
+    @Test fun incompatibleStableOffersBetaWithoutStableInHistory() {
+        assertEquals(2L to listOf(0L), channels(31, 26, sdk = 30).offer())
+    }
+
+    @Test fun appWithoutCompatibleChannelIsHidden() {
+        assertEquals(null, channels(31, 33, sdk = 30))
+    }
+
+    @Test fun betaWithoutMinSdkUsesTheStableOne() {
+        assertEquals(2L to listOf(1L, 0L), channels(26, null, sdk = 30).offer())
+        assertEquals(null, channels(31, null, sdk = 30))
+    }
+
+    @Test fun minSdkEqualToDeviceLevelIsCompatible() {
+        assertEquals(2L to listOf(1L, 0L), channels(30, 30, sdk = 30).offer())
+        assertEquals(1L to listOf(0L), channels(30, 31, sdk = 30).offer())
+        assertEquals(2L to listOf(0L), channels(31, 30, sdk = 30).offer())
+    }
+
+    @Test fun onlyStableCountsWithBetasOff() {
+        assertEquals(1L to listOf(0L), channels(26, 31, sdk = 31, beta = false).offer())
+        assertEquals(null, channels(31, 26, sdk = 30, beta = false))
+    }
+
     @Test fun notesFollowEachVersionAcrossChannelChanges() {
         val longNotes = "Inicio " + "detalle ".repeat(80) + "fin"
         val json = """[{"id":"a","package":"test.a","type":"phone","label":"A",

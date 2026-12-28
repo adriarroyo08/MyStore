@@ -45,11 +45,16 @@ fun normalizeStoreUrl(input: String): String? {
 }
 
 // beta = el usuario quiere betas: la app se presenta con su versión beta y la estable pasa al historial
-// sdk = nivel de API del dispositivo: las apps que piden uno mayor no se muestran (no se podrían instalar)
-// ponytail: la beta se filtra con el minSdk de la estable; el servidor no publica el de la beta
+// sdk = nivel de API del dispositivo. Cada canal se filtra con su propio minSdk: una beta que no se podría
+// instalar se ignora, y la app solo desaparece si no queda ningún canal instalable
 fun parseApps(json: String, baseUrl: String, beta: Boolean = false, sdk: Int = Int.MAX_VALUE): List<StoreApp> {
     val arr = JSONArray(json)
-    return (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optInt("minSdk") <= sdk }.map { o ->
+    return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { o ->
+        val stableMinSdk = o.optInt("minSdk")
+        val stableFits = stableMinSdk <= sdk
+        // Un servidor antiguo no envía beta.minSdk: se toma el de la estable
+        val b = if (beta) o.optJSONObject("beta")?.takeIf { it.optInt("minSdk", stableMinSdk) <= sdk } else null
+        if (b == null && !stableFits) return@mapNotNull null
         val app = StoreApp(
             id = o.getString("id"), pkg = o.getString("package"), type = o.getString("type"),
             label = o.getString("label"), versionCode = o.getLong("versionCode"),
@@ -68,15 +73,14 @@ fun parseApps(json: String, baseUrl: String, beta: Boolean = false, sdk: Int = I
                 }
             }.orEmpty(),
         )
-        val b = if (beta) o.optJSONObject("beta") else null
         if (b == null) app else app.copy(
             versionCode = b.getLong("versionCode"),
             versionName = b.optString("versionName").let { n -> if ("beta" in n.lowercase()) n else "$n beta" },
             notes = b.optString("notes"), size = b.optLong("size"), updatedAt = b.optString("updatedAt"),
             apkUrl = baseUrl + b.optString("apkUrl"),
-            versions = listOf(
+            versions = listOfNotNull(
                 StoreVersion(app.versionCode, app.versionName, app.notes, app.size, app.updatedAt, app.apkUrl,
-                    isCurrentStable = true),
+                    isCurrentStable = true).takeIf { stableFits },
             ) + app.versions,
         )
     }
