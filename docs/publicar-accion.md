@@ -1,11 +1,13 @@
 # Publicar una versión de la acción
 
-La versión inicial `v1.0.0` y la etiqueta móvil `v1` apuntan al commit
-`f617a436d755ba46e268023adfc83a8523e4d296` de `master`. La versión `v1.1.0`
-incorpora el input opcional `channel` (`stable` por defecto; `beta` publica una
-beta sin sustituir la estable). La comparación con `v1.0.0` conserva los nombres
-y valores por defecto de todos los inputs existentes; al omitir `channel`, sigue
-publicando en estable. Por tanto, es compatible con los usos actuales de `v1`.
+La versión inicial `v1.0.0` apunta al commit
+`f617a436d755ba46e268023adfc83a8523e4d296` de `master`, y la versión `v1.1.0`
+junto con la etiqueta móvil `v1` apuntan a
+`f2935484484c7732ff08da085c6e04723d7e06b2`. La versión `v1.1.0` incorpora el
+input opcional `channel` (`stable` por defecto; `beta` publica una beta sin
+sustituir la estable). Respecto a `v1.0.0`, conserva los nombres y valores por
+defecto de todos los inputs existentes y, al omitir `channel`, sigue publicando
+en estable; por tanto, es compatible con los usos actuales de `v1`.
 
 Usa semver: correcciones incrementan el parche, funciones compatibles incrementan
 la versión menor y cambios incompatibles requieren una versión mayor. No muevas
@@ -19,13 +21,14 @@ Para publicar, con los cambios revisados e integrados en `master`:
    ```bash
    git fetch origin master --tags
    release_commit=$(git rev-parse origin/master)
-   release_version=v1.1.0
+   release_version=v1.1.1 # sustituye por la nueva versión semver
    ```
 
 2. Ejecuta las comprobaciones de `AGENTS.md` para los ficheros afectados y revisa
-   el diff de `action.yml` respecto a `v1.0.0`. Comprueba que se conservan los
-   nombres y valores por defecto de sus inputs y que, sin `channel`, se publica
-   en estable. Publica solo si la CI del commit elegido de `master` está en verde.
+   el diff de `action.yml` respecto a la versión anterior. Comprueba que se
+   conservan los nombres y valores por defecto de sus inputs y que, sin
+   `channel`, se publica en estable. Publica solo si la CI del commit elegido de
+   `master` está en verde.
 
 3. Crea la etiqueta semver y mueve la etiqueta mayor compatible:
 
@@ -37,7 +40,8 @@ Para publicar, con los cambios revisados e integrados en `master`:
    ```
 
 4. Escribe las notas en un fichero `release-notes.md` fuera del repositorio,
-   indicando entradas, salidas y cambios desde `v1.0.0`. Publica:
+   indicando entradas, salidas y cambios respecto a la versión anterior.
+   Publica:
 
    ```bash
    gh release create "$release_version" --repo adriarroyo08/MyStore \
