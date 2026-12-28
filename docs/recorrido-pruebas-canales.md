@@ -4,6 +4,10 @@ Guía de verificación de punta a punta para publicar APKs con [la acción de My
 
 Todos los ejemplos usan nombres de paquete, URLs y tokens ficticios (`tienda.ejemplo.test`, `com.ejemplo.prueba`). No copies credenciales reales ni modifiques los workflows existentes del repositorio para hacer pruebas.
 
+Los ejemplos fijan `adriarroyo08/mystore@v1.1.0`, la versión que incorpora el
+input opcional `channel`. Si se omite, la acción publica en `stable`; con
+`channel: beta`, publica una beta sin sustituir la estable.
+
 ---
 
 ## 1. Contraste de campos con `action.yml`
@@ -41,7 +45,7 @@ En proyectos que compilan con Gradle (como [`android/mobile/build.gradle.kts`](.
   run: ./gradlew assembleRelease -PversionCode=1 -PversionName=1.0.0
 
 - name: Publicar APK móvil en canal estable
-  uses: adriarroyo08/mystore@v1
+  uses: adriarroyo08/mystore@v1.1.0
   with:
     store-url: ${{ secrets.MYSTORE_URL }}     # p. ej. https://tienda.ejemplo.test
     token: ${{ secrets.MYSTORE_TOKEN }}
@@ -52,7 +56,7 @@ En proyectos que compilan con Gradle (como [`android/mobile/build.gradle.kts`](.
       - Pantalla principal y ajustes básicos.
 
 - name: Publicar APK Wear OS en canal estable
-  uses: adriarroyo08/mystore@v1
+  uses: adriarroyo08/mystore@v1.1.0
   with:
     store-url: ${{ secrets.MYSTORE_URL }}
     token: ${{ secrets.MYSTORE_TOKEN }}
@@ -72,7 +76,7 @@ En proyectos que compilan con Gradle (como [`android/mobile/build.gradle.kts`](.
   run: ./gradlew assembleRelease -PversionCode=2 -PversionName=1.1.0-beta.1
 
 - name: Publicar APK móvil en canal beta
-  uses: adriarroyo08/mystore@v1
+  uses: adriarroyo08/mystore@v1.1.0
   with:
     store-url: ${{ secrets.MYSTORE_URL }}
     token: ${{ secrets.MYSTORE_TOKEN }}
@@ -81,7 +85,7 @@ En proyectos que compilan con Gradle (como [`android/mobile/build.gradle.kts`](.
     notes: ${{ github.event.release.body }}  # p. ej. "- Nuevo selector de tema (beta 1)."
 
 - name: Publicar APK Wear OS en canal beta
-  uses: adriarroyo08/mystore@v1
+  uses: adriarroyo08/mystore@v1.1.0
   with:
     store-url: ${{ secrets.MYSTORE_URL }}
     token: ${{ secrets.MYSTORE_TOKEN }}
