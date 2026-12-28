@@ -38,4 +38,22 @@ class UpdatesTest {
         assertEquals(listOf(2L), updates.map { it.versionCode })
         assertEquals(emptyList<StoreApp>(), pendingUpdates(stableApps, mapOf("a-phone" to 2L)))
     }
+
+    @Test fun pendingNeverOffersABetaTheDeviceCannotInstall() {
+        val json = """[{"id":"a-phone","package":"p.a","type":"phone","label":"A","versionCode":1,"minSdk":26,
+            "apkUrl":"/p","beta":{"versionCode":2,"minSdk":31,"notes":"notas beta","apkUrl":"/b"}}]"""
+        val installed = mapOf("a-phone" to 1L)
+        fun apps(beta: Boolean, sdk: Int) = parseApps(json, "http://h", beta, sdk)
+
+        assertEquals(listOf(1L), apps(beta = true, sdk = 30).map { it.versionCode })
+        assertEquals(emptyList<StoreApp>(), pendingUpdates(apps(beta = true, sdk = 30), installed))
+
+        val offered = pendingUpdates(apps(beta = true, sdk = 31), installed).single()
+        assertEquals(listOf(2L, "notas beta", "http://h/b"), listOf(offered.versionCode, offered.notes, offered.apkUrl))
+
+        for (sdk in listOf(30, 31)) {
+            assertEquals(listOf(1L), apps(beta = false, sdk = sdk).map { it.versionCode })
+            assertEquals(emptyList<StoreApp>(), pendingUpdates(apps(beta = false, sdk = sdk), installed))
+        }
+    }
 }
