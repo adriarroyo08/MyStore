@@ -154,7 +154,7 @@ curl -H "Authorization: Bearer token-prueba-local" -F apk=@app-release.apk -F no
 1. **Instalación inicial en canal estable (tras el Paso A y el Paso B):**
    - Abre MyStore en el reloj, entra en **Ajustes** y verifica que **Recibir betas** está **desactivado**.
    - Vuelve a la lista principal (`ListScreen`).
-   - **Resultado esperado:** la app aparece con su versión estable `v1.0.0`; al entrar en la ficha, **Novedades** muestra las notas de `1.0.0`. Pulsa **Instalar**, confirma cuando Wear OS lo solicite y comprueba que el botón pasa a **Abrir**. (Si el reloj y el móvil están emparejados, también puedes enviarla desde la ficha del móvil con **Instalar en el reloj**).
+   - **Resultado esperado:** la app aparece en la lista por su nombre (sin el número de versión ni indicador de actualización); al entrar en la ficha se muestra `v1.0.0` y **Novedades** presenta `Versión 1.0.0` con las notas estables. Pulsa **Instalar**, confirma cuando Wear OS lo solicite y comprueba que el botón pasa a **Abrir**. (Si el reloj y el móvil están emparejados, también puedes enviarla desde la ficha del móvil con **Instalar en el reloj**).
 2. **Activación del canal beta e instalación de la beta:**
    - En el reloj, ve a **Ajustes** y activa el interruptor **Recibir betas** (`Versiones de prueba`).
    - Vuelve a la lista.
