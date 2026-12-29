@@ -180,7 +180,7 @@ fun SettingsScreen(vm: StoreViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text("Recibir betas", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Versiones de prueba de las apps que las tengan. Pueden fallar; puedes volver a la estable desde la ficha de la app.",
+                            "Versiones de prueba de las apps que las tengan. Pueden fallar; para volver a la estable hay que desinstalar antes.",
                             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                         )
                     }
