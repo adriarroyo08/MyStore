@@ -207,7 +207,7 @@ private fun DetailScreen(vm: StoreViewModel, app: StoreApp, onPermission: () -> 
             }
         }
         if (s is InstallState.Failed) item {
-            Text(s.message, color = MaterialTheme.colors.error, textAlign = TextAlign.Center, style = MaterialTheme.typography.caption2)
+            Text(s.message, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colors.error, textAlign = TextAlign.Center, style = MaterialTheme.typography.caption2)
         }
         val installed = vm.installed[app.id]
         if (!busy && installed != null && app.pkg != ownPkg) item {
