@@ -31,6 +31,14 @@ Para instalar una app desde el catálogo:
 
 A partir de entonces, la propia app **MyStore** también aparecerá en la lista para actualizarse como las demás.
 
+### Si la app ya está instalada desde otro sitio (conflicto de firma)
+
+Android solo actualiza una app si la nueva APK está firmada con la misma clave (o con una cuya [rotación de clave](https://source.android.com/docs/security/features/apksigning/v3) declare la anterior) que la instalada ([*Sign your app*](https://developer.android.com/studio/publish/app-signing)). Una app instalada desde **Google Play** (también desde una beta cerrada) u otra fuente, o compilada en local, puede estar firmada con otra clave que la que publica MyStore. En ese caso la instalación falla en el móvil o en el reloj con el aviso:
+
+> Conflicto con la app ya instalada (normalmente, otra firma). Desinstálala antes de instalar esta.
+
+Para resolverlo, **desinstala la app** (ver [Desinstalar](#6-desinstalar)) y vuelve a instalarla desde MyStore. **Desinstalar borra sus datos locales**: antes, guarda o sincroniza lo que quieras conservar.
+
 ---
 
 ## 2. Primera instalación en el reloj (Wear OS)
@@ -183,6 +191,8 @@ Si ya instalaste una beta y quieres volver a la versión estable (más antigua):
    - Si intentas ir a **Versiones anteriores** sin desinstalar antes, verás el aviso `Desinstala la app para volver a esta versión` (móvil) o `Desinstala para volver` (reloj) y el botón quedará deshabilitado.
 3. Vuelve a la lista de MyStore (ya sin betas), abre la ficha de la app y pulsa **Instalar** para bajar de nuevo la versión estable.
 
+Si al instalar aparece un aviso de conflicto con la app ya instalada, consulta [Si la app ya está instalada desde otro sitio](#si-la-app-ya-está-instalada-desde-otro-sitio-conflicto-de-firma).
+
 Si la versión beta se promociona a estable más adelante (o se publica una estable con un `versionCode` mayor), podrás actualizar normalmente sin desinstalar.
 
 ---
@@ -222,6 +232,8 @@ El botón **Desinstalar** no aparece en la ficha de la propia app MyStore. Para 
 - Android Developers, *Configure on-device developer options*: <https://developer.android.com/studio/debug/dev-options#enable> (consultada el 2026-12-27).
 - Android Developers, *Android Debug Bridge (adb)*: <https://developer.android.com/tools/adb> (consultada el 2026-12-27).
 - Android Developers, *SDK Platform Tools release notes*: <https://developer.android.com/studio/releases/platform-tools> (consultada el 2026-12-27).
+- Android Developers, *Sign your app*: <https://developer.android.com/studio/publish/app-signing> (consultada el 2026-12-30).
+- Android Open Source Project, *APK signature scheme v3*: <https://source.android.com/docs/security/features/apksigning/v3> (consultada el 2026-12-30).
 - Android Developers, *Version your app*: <https://developer.android.com/studio/publish/versioning> (consultada el 2026-12-27).
 - Android Developers, *Manifest.permission (`REQUEST_INSTALL_PACKAGES`)*: <https://developer.android.com/reference/android/Manifest.permission#REQUEST_INSTALL_PACKAGES> (consultada el 2026-12-27).
 - Android Developers, *Settings (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`)*: <https://developer.android.com/reference/android/provider/Settings#ACTION_MANAGE_UNKNOWN_APP_SOURCES> (consultada el 2026-12-27).

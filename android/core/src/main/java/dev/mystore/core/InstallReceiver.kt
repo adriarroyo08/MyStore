@@ -20,6 +20,14 @@ internal val confirmIntents = java.util.concurrent.ConcurrentHashMap<String, Int
 
 internal fun setInstallState(id: String, s: InstallState) = installStates.update { it + (id to s) }
 
+// Android solo dice que hay conflicto; casi siempre es una app instalada con otra clave
+internal fun installFailureMessage(code: Int, systemMessage: String): String =
+    if (code == PackageInstaller.STATUS_FAILURE_CONFLICT) {
+        "Conflicto con la app ya instalada (normalmente, otra firma). Desinstálala antes de instalar esta."
+    } else {
+        "No se pudo instalar ($code) $systemMessage".trim()
+    }
+
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_APP_ID) ?: return
@@ -52,7 +60,7 @@ class InstallReceiver : BroadcastReceiver() {
                 setInstallState(id, InstallState.Idle)
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
-                setInstallState(id, InstallState.Failed("No se pudo instalar ($code) $msg".trim()))
+                setInstallState(id, InstallState.Failed(installFailureMessage(code, msg)))
             }
         }
     }
