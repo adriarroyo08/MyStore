@@ -28,6 +28,13 @@ internal fun installFailureMessage(code: Int, systemMessage: String): String =
         "No se pudo instalar ($code) $systemMessage".trim()
     }
 
+// Con la app delante el error ya se ve en pantalla; en segundo plano solo lo cuenta una notificación
+internal fun notifiesInstallFailure(status: Int, auto: Boolean): Boolean = auto && status !in setOf(
+    PackageInstaller.STATUS_SUCCESS,
+    PackageInstaller.STATUS_FAILURE_ABORTED,
+    PackageInstaller.STATUS_PENDING_USER_ACTION,
+)
+
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_APP_ID) ?: return
@@ -60,15 +67,18 @@ class InstallReceiver : BroadcastReceiver() {
                 setInstallState(id, InstallState.Idle)
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
-                setInstallState(id, InstallState.Failed(installFailureMessage(code, msg)))
+                val error = installFailureMessage(code, msg)
+                setInstallState(id, InstallState.Failed(error))
+                if (notifiesInstallFailure(code, intent.getBooleanExtra(EXTRA_AUTO, false))) {
+                    notifyFailure(context, id, intent.getStringExtra(EXTRA_LABEL) ?: id, error)
+                }
             }
         }
     }
 
     private fun notifyConfirm(context: Context, id: String, label: String, confirm: Intent) {
         if (needsNotificationPermission(context)) return
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("installs", "Instalaciones", NotificationManager.IMPORTANCE_HIGH))
+        val nm = installsChannel(context)
         val tap = PendingIntent.getActivity(context, id.hashCode(), confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         nm.notify(id.hashCode(), NotificationCompat.Builder(context, "installs")
@@ -77,6 +87,29 @@ class InstallReceiver : BroadcastReceiver() {
             .setContentText("Lista para instalar desde MyStore")
             .setContentIntent(tap).setAutoCancel(true).build())
     }
+
+    // Etiqueta propia para no pisar la de confirmación; los reintentos reemplazan sin volver a sonar
+    private fun notifyFailure(context: Context, id: String, label: String, error: String) {
+        if (needsNotificationPermission(context)) return
+        val nm = installsChannel(context)
+        // La confirmación que hubiera de esta app ya no sirve
+        nm.cancel(id.hashCode())
+        val tap = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, id.hashCode(), it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        nm.notify("failed", id.hashCode(), NotificationCompat.Builder(context, "installs")
+            .setSmallIcon(R.drawable.ic_stat_update)
+            .setContentTitle("No se instaló $label")
+            .setContentText(error)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(error))
+            .setOnlyAlertOnce(true)
+            .setContentIntent(tap).setAutoCancel(true).build())
+    }
+
+    private fun installsChannel(context: Context): NotificationManager =
+        context.getSystemService(NotificationManager::class.java).also {
+            it.createNotificationChannel(NotificationChannel("installs", "Instalaciones", NotificationManager.IMPORTANCE_HIGH))
+        }
 
     companion object {
         const val EXTRA_APP_ID = "mystore.appId"
